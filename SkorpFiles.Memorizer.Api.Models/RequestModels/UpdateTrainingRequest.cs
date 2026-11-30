@@ -13,5 +13,12 @@ namespace SkorpFiles.Memorizer.Api.Models.RequestModels
         public decimal? NewQuestionsFraction { get; set; }
         public decimal? PenaltyQuestionsFraction { get; set; }
         public IEnumerable<Guid>? QuestionnairesIds { get; set; }
+
+        /// <summary>
+        /// Names of the labels to select questions by. Null leaves the labels unchanged on update;
+        /// an empty collection removes all the labels.
+        /// </summary>
+        public IEnumerable<string>? Labels { get; set; }
+        public bool? ShouldBeAllLabelsInQuestion { get; set; }
     }
 }
