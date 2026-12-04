@@ -38,14 +38,14 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Repositories
                 .Distinct()
                 .ToList();
 
-            var inClause = string.Join(", ", questionnairesIds.Select((_, i) => $"@id{i}"));
+            var questionnairesInClause = string.Join(", ", questionnairesIds.Select((_, i) => $"@id{i}"));
             // An empty IN list is not valid SQL; NULL matches no label, and @labelsCount = 0 lets every question pass anyway.
             var labelsInClause = normalizedLabels.Count > 0
                 ? string.Join(", ", normalizedLabels.Select((_, i) => $"@label{i}"))
                 : "NULL";
 
             var sql = Utils.ReadEmbeddedTextFile("Resources.GetQuestionsForTrainingQueryTemplate.sql")
-                .Replace("{inClause}", inClause)
+                .Replace("{questionnairesInClause}", questionnairesInClause)
                 .Replace("{labelsInClause}", labelsInClause);
 
             var parameters = questionnairesIds.Select((id, i) =>

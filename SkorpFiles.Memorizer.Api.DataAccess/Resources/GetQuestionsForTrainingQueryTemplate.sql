@@ -70,7 +70,7 @@ LEFT JOIN LatestTrainingTime ltt ON ltt.TrainingResultQuestionId = q.QuestionId
 LEFT JOIN memorizer.rQuestionnaire qr ON qr.QuestionnaireId = q.QuestionnaireId
 LEFT JOIN memorizer.nnQuestionUser qu ON qu.QuestionId = q.QuestionId AND qu.UserId = @ownerId
 WHERE q.ObjectIsRemoved = 0
-    AND q.QuestionnaireId IN ({inClause})
+    AND q.QuestionnaireId IN ({questionnairesInClause})
     -- Filtering by the labels of the training (the IN list below holds their normalized names,
     -- @labelsCount is their number). Without labels (@labelsCount = 0) every question passes. Otherwise a question passes
     -- when it carries all the labels (@shouldBeAllLabelsInQuestion = 1)
