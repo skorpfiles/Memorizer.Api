@@ -39,10 +39,6 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Tests.Infrastructure
         /// <summary>Training GUID for training number <paramref name="number"/> (1..12).</summary>
         public static Guid TrainingId(int number) => Make('E', number);
 
-        /// <summary>Normalized label GUID for label number <paramref name="number"/> (1..18, see section 10 of the script).</summary>
-        public static Guid NormalizedLabelId(int number) =>
-            Guid.Parse($"77000000-0000-0000-0000-{number:D12}");
-
         // --- Specific rows used by the tests (see the script header for the full index) ---
 
         /// <summary>Questionnaire 1 "Spanish: food and drink" — private, owned by alice, not removed.</summary>
@@ -60,17 +56,8 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Tests.Infrastructure
         /// <summary>Questionnaire 9 "Git commands" — public, owned by bob.</summary>
         public static Guid BobPublicQuestionnaire => QuestionnaireId(9);
 
-        /// <summary>
-        /// Training 1 "alice's training 1 (by time)" — owned by alice, not removed,
-        /// labels "Composer" + "Musical Form", AND flag.
-        /// </summary>
+        /// <summary>Training 1 "alice's training 1 (by time)" — owned by alice, not removed.</summary>
         public static Guid AliceTraining => TrainingId(1);
-
-        /// <summary>
-        /// Training 7 "alice's training 7 (by time)" — owned by alice, questionnaires 37, 23 and 9,
-        /// labels "Formula" + "Command", OR flag.
-        /// </summary>
-        public static Guid AliceSecondTraining => TrainingId(7);
 
         /// <summary>Training 4 "dave's training 4" — removed.</summary>
         public static Guid RemovedTraining => TrainingId(4);

@@ -13,7 +13,6 @@
 
         public const int MaxCountOfLabelsPerQuestion = 100;
         public const int MaxCountOfLabelsForQuestionsFilter = 100;
-        public const int MaxCountOfLabelsPerTraining = 100;
 
         public const int InitialQuestionRating = 50;
         public const int MinQuestionRating = 1;

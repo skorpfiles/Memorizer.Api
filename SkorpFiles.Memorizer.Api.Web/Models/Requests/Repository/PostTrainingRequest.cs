@@ -11,7 +11,5 @@
         public decimal? NewQuestionsFraction { get; set; }
         public decimal? PenaltyQuestionsFraction { get; set; }
         public List<Guid>? QuestionnairesIds { get; set; }
-        public List<string>? Labels { get; set; }
-        public bool? ShouldBeAllLabelsInQuestion { get; set; }
     }
 }

@@ -179,7 +179,7 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Repositories
             //Getting data
             var userIdString = userId.ToAspNetUserIdString();
 
-            var normalizedLabels = request.Labels?.Select(Utils.NormalizeLabelName).ToList() ?? [];
+            var normalizedLabels = request.Labels?.Select(l => Normalize(l)).ToList() ?? [];
 
             var foundQuestionsAndStatuses =
                 from question in DbContext.Questions
@@ -561,7 +561,7 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Repositories
 
             var userIdString = userId.ToAspNetUserIdString();
 
-            IQueryable<Models.Training> foundTrainings = from training in DbContext.Trainings.Include(t => t.LabelsForTraining)
+            IQueryable<Models.Training> foundTrainings = from training in DbContext.Trainings
                                                          where !training.ObjectIsRemoved &&
                                                          training.OwnerId == userIdString
                                                          orderby training.TrainingLastTimeUtc descending
@@ -586,7 +586,7 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Repositories
             {
                 try
                 {
-                    trainingResult = await (from training in DbContext.Trainings.Include(t => t.LabelsForTraining)
+                    trainingResult = await (from training in DbContext.Trainings
                                             where !training.ObjectIsRemoved &&
                                             training.TrainingId == trainingId
                                             select training).SingleOrDefaultAsync();
@@ -662,16 +662,10 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Repositories
 
             CheckFractions(request.NewQuestionsFraction.Value, request.PenaltyQuestionsFraction.Value);
 
-            var labelsList = CheckTrainingLabelsRequest(request.Labels);
-
             var questionnairesIdsList = request?.QuestionnairesIds?.ToList();
 
             if (questionnairesIdsList != null)
                 await CheckQuestionnairesAvailabilityForManagingTrainingsAsync(userId, questionnairesIdsList);
-
-            var labelsForTraining = labelsList != null
-                ? await FindLabelsForTrainingAsync(labelsList, questionnairesIdsList ?? [])
-                : [];
 
             Models.Training newTraining = new()
             {
@@ -682,7 +676,6 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Repositories
                 TrainingTimeMinutes = request.TimeMinutes.Value,
                 TrainingNewQuestionsFraction = request.NewQuestionsFraction.Value,
                 TrainingPenaltyQuestionsFraction = request.PenaltyQuestionsFraction.Value,
-                TrainingShouldBeAllLabelsInQuestion = request.ShouldBeAllLabelsInQuestion ?? false,
                 OwnerId = userId.ToAspNetUserIdString()!,
                 ObjectCreationTimeUtc = DateTime.UtcNow,
             };
@@ -700,14 +693,6 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Repositories
                     });
                 }
 
-            DbContext.TrainingsLabels.AddRange(labelsForTraining.Select(l => new Models.TrainingLabel
-            {
-                TrainingId = trainingEntry.Entity.TrainingId,
-                NormalizedLabelId = l.Key,
-                TrainingLabelName = l.Value,
-                ObjectCreationTimeUtc = DateTime.UtcNow
-            }));
-
             await DbContext.SaveChangesAsync();
 
             var result = trainingEntry.Entity;
@@ -720,7 +705,6 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Repositories
 
             var trainingResult = await (from training in DbContext.Trainings
                                         .Include(t => t.QuestionnairesForTraining)
-                                        .Include(t => t.LabelsForTraining)
                                         where !training.ObjectIsRemoved && training.TrainingId == request.Id
                                         select training).SingleOrDefaultAsync() ?? throw new ObjectNotFoundException("Training with such ID is not found.");
             if (trainingResult.OwnerId != userId.ToAspNetUserIdString())
@@ -731,13 +715,6 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Repositories
                 CheckFractions(request.NewQuestionsFraction ?? trainingResult.TrainingNewQuestionsFraction,
                     request.PenaltyQuestionsFraction ?? trainingResult.TrainingPenaltyQuestionsFraction);
             }
-
-            var labelsList = CheckTrainingLabelsRequest(request.Labels);
-
-            // The questionnaires the requested labels are checked against: the requested ones if they are
-            // being replaced, otherwise the ones the training already has.
-            var questionnairesIdsForLabels = request.QuestionnairesIds?.ToList() ??
-                trainingResult.QuestionnairesForTraining.Select(qt => qt.QuestionnaireId).ToList();
 
             bool changed = false;
 
@@ -806,46 +783,6 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Repositories
                     TrainingId = trainingResult.TrainingId,
                     ObjectCreationTimeUtc = DateTime.UtcNow
                 }));
-
-                changed = true;
-            }
-
-            if (request.ShouldBeAllLabelsInQuestion != null)
-            {
-                trainingResult.TrainingShouldBeAllLabelsInQuestion = request.ShouldBeAllLabelsInQuestion.Value;
-                changed = true;
-            }
-
-            if (labelsList != null)
-            {
-                var labelsForTraining = await FindLabelsForTrainingAsync(labelsList, questionnairesIdsForLabels);
-
-                var trainingLabelsToDelete = trainingResult.LabelsForTraining
-                    .Where(tl => !labelsForTraining.ContainsKey(tl.NormalizedLabelId))
-                    .ToList();
-
-                DbContext.TrainingsLabels.RemoveRange(trainingLabelsToDelete);
-
-                var keptTrainingLabels = trainingResult.LabelsForTraining
-                    .Where(tl => labelsForTraining.ContainsKey(tl.NormalizedLabelId))
-                    .ToList();
-
-                // A label requested again with a different spelling keeps its row but takes the new spelling.
-                foreach (var trainingLabel in keptTrainingLabels)
-                    trainingLabel.TrainingLabelName = labelsForTraining[trainingLabel.NormalizedLabelId];
-
-                var keptNormalizedLabelsIds = keptTrainingLabels.Select(tl => tl.NormalizedLabelId).ToHashSet();
-
-                DbContext.TrainingsLabels.AddRange(labelsForTraining
-                    .Where(l => !keptNormalizedLabelsIds.Contains(l.Key))
-                    .Select(l => new Models.TrainingLabel
-                    {
-                        TrainingId = trainingResult.TrainingId,
-                        NormalizedLabelId = l.Key,
-                        TrainingLabelName = l.Value,
-                        ObjectCreationTimeUtc = DateTime.UtcNow
-                    })
-                    .ToList());
 
                 changed = true;
             }
@@ -1037,76 +974,6 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Repositories
             if (newQuestionsFraction + penaltyQuestionsFraction < 0 || newQuestionsFraction + penaltyQuestionsFraction > 1)
                 throw new ArgumentException("Sum of new questions fraction and penalty questions fraction cannot be less than 0 or more than 1.");
         }
-
-        private static List<string>? CheckTrainingLabelsRequest(IEnumerable<string>? labels)
-        {
-            if (labels == null)
-                return null;
-
-            var labelsList = labels.ToList();
-
-            if (labelsList.Count > Restrictions.MaxCountOfLabelsPerTraining)
-                throw new IncorrectLabelsException($"The number of labels for a training cannot exceed {Restrictions.MaxCountOfLabelsPerTraining}.");
-
-            foreach (var label in labelsList)
-            {
-                if (string.IsNullOrWhiteSpace(label))
-                    throw new IncorrectLabelsException("All labels should have text.");
-
-                if (label.Length > Restrictions.LabelNameMaxLength)
-                    throw new IncorrectLabelsException($"The length of a label cannot exceed {Restrictions.LabelNameMaxLength} characters.");
-            }
-
-            return labelsList;
-        }
-
-        /// <summary>
-        /// Finds the requested labels in the labels table and checks that every one of them is carried
-        /// by at least one non-removed question of the given questionnaires.
-        /// </summary>
-        /// <returns>The normalized label ID of every distinct requested label, with the spelling it was first requested with.</returns>
-        /// <exception cref="IncorrectLabelsException">Some labels don't exist or aren't used by questions of the questionnaires.</exception>
-        private async Task<Dictionary<Guid, string>> FindLabelsForTrainingAsync(List<string> labels, List<Guid> questionnairesIds)
-        {
-            if (labels.Count == 0)
-                return [];
-
-            var requestedLabelsByNormalizedName = new Dictionary<string, string>();
-            foreach (var label in labels)
-                requestedLabelsByNormalizedName.TryAdd(Utils.NormalizeLabelName(label), label.Trim());
-
-            var normalizedNames = requestedLabelsByNormalizedName.Keys.ToList();
-
-            var labelsUsedInQuestionnaires = await (
-                from questionLabel in DbContext.QuestionsLabels
-                where normalizedNames.Contains(questionLabel.NormalizedLabel!.NormalizedLabelName) &&
-                    questionnairesIds.Contains(questionLabel.Question!.QuestionnaireId) &&
-                    !questionLabel.Question.ObjectIsRemoved &&
-                    !questionLabel.Question.Questionnaire!.ObjectIsRemoved
-                select new
-                {
-                    questionLabel.NormalizedLabelId,
-                    questionLabel.NormalizedLabel!.NormalizedLabelName
-                }).Distinct().ToListAsync();
-
-            var foundLabelsIdsByNormalizedName = labelsUsedInQuestionnaires.ToDictionary(
-                l => l.NormalizedLabelName,
-                l => l.NormalizedLabelId,
-                StringComparer.OrdinalIgnoreCase);
-
-            var incorrectLabels = requestedLabelsByNormalizedName
-                .Where(l => !foundLabelsIdsByNormalizedName.ContainsKey(l.Key))
-                .Select(l => $"'{l.Value}'")
-                .ToList();
-
-            if (incorrectLabels.Count > 0)
-                throw new IncorrectLabelsException(
-                    $"The following labels are not used by questions of the training questionnaires: {string.Join(", ", incorrectLabels)}.");
-
-            return requestedLabelsByNormalizedName.ToDictionary(
-                l => foundLabelsIdsByNormalizedName[l.Key],
-                l => l.Value);
-        }
         private struct QuestionnaireAndCountsOfQuestions
         {
             public Models.Questionnaire Questionnaire { get; set; }
@@ -1154,6 +1021,11 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Repositories
                 questionnaire.OwnerName = questionnaireWithRelations.Owner?.UserName;
             }
             return questionnaire;
+        }
+
+        private static string Normalize(string input)
+        {
+            return input.Trim().ToUpperInvariant();
         }
     }
 }

@@ -11,7 +11,5 @@
         public decimal? NewQuestionsFraction {  get; set; }
         public decimal? PenaltyQuestionsFraction {  get; set; }
         public List<Questionnaire>? Questionnaires { get; set; }
-        public IEnumerable<string> Labels { get; set; } = [];
-        public bool ShouldBeAllLabelsInQuestion { get; set; }
     }
 }

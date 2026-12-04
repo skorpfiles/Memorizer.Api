@@ -6,10 +6,8 @@ using SkorpFiles.Memorizer.Api.DataAccess.Models;
 using SkorpFiles.Memorizer.Api.Models;
 using SkorpFiles.Memorizer.Api.Models.Exceptions;
 using SkorpFiles.Memorizer.Api.Models.Interfaces.DataAccess;
-using SkorpFiles.Memorizer.Api.Models.Utils;
 using System;
 using System.Collections.Generic;
-using System.Data;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Text;
@@ -19,8 +17,7 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Repositories
 {
     public class TrainingRepository(ApplicationDbContext dbContext, IMapper mapper) : RepositoryBase(dbContext), ITrainingRepository
     {
-        public async Task<IEnumerable<GetQuestionsForTrainingResult>> GetQuestionsForTrainingAsync(Guid userId, IEnumerable<Guid> questionnairesIds,
-            IEnumerable<string>? labels, bool shouldBeAllLabelsInQuestion)
+        public async Task<IEnumerable<GetQuestionsForTrainingResult>> GetQuestionsForTrainingAsync(Guid userId, IEnumerable<Guid> questionnairesIds)
         {
             if (userId == Guid.Empty)
                 throw new ArgumentException("UserId must not be empty.");
@@ -32,29 +29,11 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Repositories
 
             string userIdString = userId.ToAspNetUserIdString()!;
 
-            var normalizedLabels = (labels ?? [])
-                .Where(l => !string.IsNullOrWhiteSpace(l))
-                .Select(Utils.NormalizeLabelName)
-                .Distinct()
-                .ToList();
-
-            var questionnairesInClause = string.Join(", ", questionnairesIds.Select((_, i) => $"@id{i}"));
-            // An empty IN list is not valid SQL; NULL matches no label, and @labelsCount = 0 lets every question pass anyway.
-            var labelsInClause = normalizedLabels.Count > 0
-                ? string.Join(", ", normalizedLabels.Select((_, i) => $"@label{i}"))
-                : "NULL";
-
-            var sql = Utils.ReadEmbeddedTextFile("Resources.GetQuestionsForTrainingQueryTemplate.sql")
-                .Replace("{questionnairesInClause}", questionnairesInClause)
-                .Replace("{labelsInClause}", labelsInClause);
-
+            var inClause = string.Join(", ", questionnairesIds.Select((_, i) => $"@id{i}"));
+            var sql = Utils.ReadEmbeddedTextFile("Resources.GetQuestionsForTrainingQueryTemplate.sql").Replace("{inClause}", inClause);
             var parameters = questionnairesIds.Select((id, i) =>
                 new SqlParameter($"@id{i}", id)).Cast<object>().ToList();
-            parameters.AddRange(normalizedLabels.Select((label, i) =>
-                new SqlParameter($"@label{i}", SqlDbType.NVarChar, Restrictions.LabelNameMaxLength) { Value = label }));
             parameters.Add(new SqlParameter("@ownerId", userIdString));
-            parameters.Add(new SqlParameter("@labelsCount", SqlDbType.Int) { Value = normalizedLabels.Count });
-            parameters.Add(new SqlParameter("@shouldBeAllLabelsInQuestion", SqlDbType.Bit) { Value = shouldBeAllLabelsInQuestion });
 
             var results = await DbContext.Set<GetQuestionsForTrainingResult>()
                 .FromSqlRaw(sql, parameters.ToArray())

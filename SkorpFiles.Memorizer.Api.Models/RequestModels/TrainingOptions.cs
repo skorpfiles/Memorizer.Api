@@ -14,16 +14,5 @@ namespace SkorpFiles.Memorizer.Api.Models.RequestModels
         public double NewQuestionsFraction {  get; set; }
         public double PrioritizedPenaltyQuestionsFraction {  get; set; }
         public MakingTrainingListStrategies MakingTrainingListStrategy { get; set; }
-
-        /// <summary>
-        /// Labels to select questions by; null or empty means questions are selected regardless of labels.
-        /// </summary>
-        public IEnumerable<string>? Labels { get; set; }
-
-        /// <summary>
-        /// If true, only questions containing ALL the labels are selected (AND);
-        /// if false, questions containing ANY of the labels are selected (OR).
-        /// </summary>
-        public bool ShouldBeAllLabelsInQuestion { get; set; }
     }
 }

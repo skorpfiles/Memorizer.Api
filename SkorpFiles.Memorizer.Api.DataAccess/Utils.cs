@@ -52,14 +52,6 @@ namespace SkorpFiles.Memorizer.Api.DataAccess
                 }
             }
         }
-        /// <summary>
-        /// Converts a label name to the form stored in [rNormalizedLabel].[NormalizedLabelName].
-        /// </summary>
-        public static string NormalizeLabelName(string name)
-        {
-            return name.Trim().ToUpperInvariant();
-        }
-
         public static string ReadEmbeddedTextFile(string fileName)
         {
             var assembly = Assembly.GetExecutingAssembly();
