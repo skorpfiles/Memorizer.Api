@@ -28,7 +28,7 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Repositories
 
             var normalizedNames = requestedNames.Distinct().ToDictionary(
                 name => name,
-                NormalizeLabelName);
+                Utils.NormalizeLabelName);
 
             for (var attempt = 1; attempt <= MaxAttempts; attempt++)
             {
@@ -97,11 +97,6 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Repositories
             {
                 Number: 2601 or 2627
             };
-        }
-
-        private static string NormalizeLabelName(string name)
-        {
-            return name.Trim().ToUpperInvariant();
         }
     }
 }

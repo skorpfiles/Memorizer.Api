@@ -17,6 +17,17 @@ namespace SkorpFiles.Memorizer.Api.Models
         public int TimeMinutes { get; set; }
         public decimal NewQuestionsFraction {  get; set; }
         public decimal PenaltyQuestionsFraction {  get; set; }
-        public List<Questionnaire>? Questionnaires {  get; set; } 
+        public List<Questionnaire>? Questionnaires {  get; set; }
+
+        /// <summary>
+        /// Names of the labels the training selects questions by.
+        /// </summary>
+        public IEnumerable<string>? Labels { get; set; }
+
+        /// <summary>
+        /// If true, only questions containing ALL the training labels are selected (AND);
+        /// if false, questions containing ANY of the training labels are selected (OR).
+        /// </summary>
+        public bool ShouldBeAllLabelsInQuestion { get; set; }
     }
 }

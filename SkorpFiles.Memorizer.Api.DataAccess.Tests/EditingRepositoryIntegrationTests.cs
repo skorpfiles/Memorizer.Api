@@ -563,6 +563,8 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Tests
             result.Name.Should().Be(expected.TrainingName);
             result.LengthType.Should().Be(expected.TrainingLengthType);
             result.Questionnaires.Should().HaveCount(expectedQuestionnaireCount);
+            result.Labels.Should().BeEquivalentTo("Composer", "Musical Form");
+            result.ShouldBeAllLabelsInQuestion.Should().BeTrue();
         }
 
         [TestMethod]
@@ -597,10 +599,13 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Tests
 
             result.Name.Should().Be("New training");
             result.Id.Should().NotBeNull();
+            result.Labels.Should().BeEmpty();
+            result.ShouldBeAllLabelsInQuestion.Should().BeFalse();
 
             var saved = await FreshContext().Trainings.SingleAsync(t => t.TrainingId == result.Id!.Value);
             saved.OwnerId.Should().Be(userId.ToAspNetUserIdString());
             saved.TrainingQuestionsCount.Should().Be(10);
+            saved.TrainingShouldBeAllLabelsInQuestion.Should().BeFalse();
 
             var link = await FreshContext().TrainingsQuestionnaires
                 .SingleOrDefaultAsync(tq => tq.TrainingId == result.Id!.Value && tq.QuestionnaireId == ScriptData.AlicePublicQuestionnaire);
@@ -626,9 +631,15 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Tests
 
             result.Name.Should().Be("Renamed training");
 
+            // Labels and the flag are not in the request, so they stay as they were.
+            result.Labels.Should().BeEquivalentTo("Composer", "Musical Form");
+            result.ShouldBeAllLabelsInQuestion.Should().BeTrue();
+
             var saved = await FreshContext().Trainings.SingleAsync(t => t.TrainingId == trainingId);
             saved.TrainingName.Should().Be("Renamed training");
             saved.TrainingTimeMinutes.Should().Be(123);
+            saved.TrainingShouldBeAllLabelsInQuestion.Should().BeTrue();
+            (await FreshContext().TrainingsLabels.CountAsync(tl => tl.TrainingId == trainingId)).Should().Be(2);
         }
 
         [TestMethod]
@@ -645,5 +656,263 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Tests
             saved.ObjectIsRemoved.Should().BeTrue();
             saved.ObjectRemovalTimeUtc.Should().NotBeNull();
         }
+
+        // ---------------------------------------------------------------- Training labels
+
+        [TestMethod]
+        public async Task GetTrainingsForUserAsync_ReturnsLabelsAndFlagOfEveryTraining()
+        {
+            var repository = CreateRepository();
+
+            var aliceResult = await repository.GetTrainingsForUserAsync(ScriptData.Alice, new GetCollectionRequest());
+
+            var aliceTraining = aliceResult.Items.Single(t => t.Id == ScriptData.AliceTraining);
+            aliceTraining.Labels.Should().BeEquivalentTo("Composer", "Musical Form");
+            aliceTraining.ShouldBeAllLabelsInQuestion.Should().BeTrue();
+
+            var aliceSecondTraining = aliceResult.Items.Single(t => t.Id == ScriptData.AliceSecondTraining);
+            aliceSecondTraining.Labels.Should().BeEquivalentTo("Formula", "Command");
+            aliceSecondTraining.ShouldBeAllLabelsInQuestion.Should().BeFalse();
+
+            // Frank's trainings 6 and 12 have no labels.
+            var frankResult = await repository.GetTrainingsForUserAsync(ScriptData.Frank, new GetCollectionRequest());
+
+            frankResult.Items.Should().HaveCount(2);
+            frankResult.Items.Should().AllSatisfy(t =>
+            {
+                t.Labels.Should().BeEmpty();
+                t.ShouldBeAllLabelsInQuestion.Should().BeFalse();
+            });
+        }
+
+        [TestMethod]
+        public async Task CreateTrainingAsync_WithLabelsOfQuestionnaires_SavesDistinctLabelsAndFlag()
+        {
+            var userId = ScriptData.Alice;
+            var request = CreateTrainingRequest(
+                [ScriptData.AlicePrivateQuestionnaire, ScriptData.AlicePublicQuestionnaire],
+                // "Vocabulary" is used in questionnaire 1, "Grammar" in questionnaire 2; the third one duplicates the second.
+                ["vocabulary", "Grammar", " GRAMMAR "]);
+            request.ShouldBeAllLabelsInQuestion = true;
+
+            var repository = CreateRepository();
+
+            var result = await repository.CreateTrainingAsync(userId, request);
+
+            result.Labels.Should().BeEquivalentTo("vocabulary", "Grammar");
+            result.ShouldBeAllLabelsInQuestion.Should().BeTrue();
+
+            var saved = await FreshContext().Trainings
+                .Include(t => t.LabelsForTraining)
+                .SingleAsync(t => t.TrainingId == result.Id!.Value);
+            saved.TrainingShouldBeAllLabelsInQuestion.Should().BeTrue();
+            saved.LabelsForTraining.Select(tl => (tl.NormalizedLabelId, tl.TrainingLabelName)).Should().BeEquivalentTo(
+            [
+                (ScriptData.NormalizedLabelId(1), "vocabulary"),
+                (ScriptData.NormalizedLabelId(2), "Grammar")
+            ]);
+        }
+
+        [TestMethod]
+        [DataRow("Composer", DisplayName = "Existing label of another questionnaire")]
+        [DataRow("No such label", DisplayName = "Label missing from the labels table")]
+        // Normalized label 18 is REMOVED ONLY (spelled "Removed Question Only" on the question), used only by
+        // questionnaire 2's removed question 50.
+        [DataRow("Removed Only", DisplayName = "Label of a removed question only")]
+        public async Task CreateTrainingAsync_LabelNotUsedByQuestionnaires_ThrowsIncorrectLabelsAndSavesNothing(string incorrectLabel)
+        {
+            var userId = ScriptData.Alice;
+            var userIdString = userId.ToAspNetUserIdString();
+            var trainingsCountBefore = await DbContext.Trainings.CountAsync(t => t.OwnerId == userIdString);
+
+            var request = CreateTrainingRequest(
+                [ScriptData.AlicePrivateQuestionnaire, ScriptData.AlicePublicQuestionnaire],
+                ["Vocabulary", incorrectLabel]);
+
+            var repository = CreateRepository();
+
+            var act = async () => await repository.CreateTrainingAsync(userId, request);
+
+            (await act.Should().ThrowAsync<IncorrectLabelsException>())
+                .Which.Message.Should().Contain($"'{incorrectLabel}'").And.NotContain("'Vocabulary'");
+
+            (await FreshContext().Trainings.CountAsync(t => t.OwnerId == userIdString)).Should().Be(trainingsCountBefore);
+        }
+
+        [TestMethod]
+        public async Task CreateTrainingAsync_LabelsWithoutQuestionnaires_ThrowsIncorrectLabels()
+        {
+            var request = CreateTrainingRequest(null, ["Vocabulary"]);
+
+            var repository = CreateRepository();
+
+            var act = async () => await repository.CreateTrainingAsync(ScriptData.Alice, request);
+
+            await act.Should().ThrowAsync<IncorrectLabelsException>();
+        }
+
+        [TestMethod]
+        [DataRow("")]
+        [DataRow("   ")]
+        public async Task CreateTrainingAsync_BlankLabel_ThrowsIncorrectLabels(string blankLabel)
+        {
+            var request = CreateTrainingRequest([ScriptData.AlicePrivateQuestionnaire], ["Vocabulary", blankLabel]);
+
+            var repository = CreateRepository();
+
+            var act = async () => await repository.CreateTrainingAsync(ScriptData.Alice, request);
+
+            await act.Should().ThrowAsync<IncorrectLabelsException>();
+        }
+
+        [TestMethod]
+        public async Task CreateTrainingAsync_TooLongLabel_ThrowsIncorrectLabels()
+        {
+            var request = CreateTrainingRequest(
+                [ScriptData.AlicePrivateQuestionnaire],
+                [new string('a', Api.Models.Utils.Restrictions.LabelNameMaxLength + 1)]);
+
+            var repository = CreateRepository();
+
+            var act = async () => await repository.CreateTrainingAsync(ScriptData.Alice, request);
+
+            await act.Should().ThrowAsync<IncorrectLabelsException>();
+        }
+
+        [TestMethod]
+        public async Task UpdateTrainingAsync_WithLabels_ReplacesLabelsCheckedAgainstCurrentQuestionnaires()
+        {
+            // Training 7: questionnaires 37, 23 ("Formula", "Calculus") and 9 ("Reference", "Command", "Workflow");
+            // labels "Formula" + "Command"; OR flag.
+            var trainingId = ScriptData.AliceSecondTraining;
+            var formulaRowId = await DbContext.TrainingsLabels
+                .Where(tl => tl.TrainingId == trainingId && tl.NormalizedLabelId == ScriptData.NormalizedLabelId(12))
+                .Select(tl => tl.TrainingLabelId)
+                .SingleAsync();
+
+            var request = new UpdateTrainingRequest
+            {
+                Id = trainingId,
+                Labels = ["formula", "Workflow", "Calculus"],
+                ShouldBeAllLabelsInQuestion = true
+            };
+
+            var repository = CreateRepository();
+
+            var result = await repository.UpdateTrainingAsync(ScriptData.Alice, request);
+
+            result.Labels.Should().BeEquivalentTo("formula", "Workflow", "Calculus");
+            result.ShouldBeAllLabelsInQuestion.Should().BeTrue();
+
+            var saved = await FreshContext().Trainings
+                .Include(t => t.LabelsForTraining)
+                .SingleAsync(t => t.TrainingId == trainingId);
+            saved.TrainingShouldBeAllLabelsInQuestion.Should().BeTrue();
+            saved.LabelsForTraining.Select(tl => (tl.NormalizedLabelId, tl.TrainingLabelName)).Should().BeEquivalentTo(
+            [
+                (ScriptData.NormalizedLabelId(12), "formula"),
+                (ScriptData.NormalizedLabelId(8), "Workflow"),
+                (ScriptData.NormalizedLabelId(13), "Calculus")
+            ]);
+
+            // The label that stays keeps its row and only takes the new spelling.
+            saved.LabelsForTraining.Single(tl => tl.NormalizedLabelId == ScriptData.NormalizedLabelId(12))
+                .TrainingLabelId.Should().Be(formulaRowId);
+        }
+
+        [TestMethod]
+        public async Task UpdateTrainingAsync_WithQuestionnairesAndLabels_ChecksLabelsAgainstRequestedQuestionnaires()
+        {
+            // Training 1 has questionnaires 34, 27, 13; "Workflow" is used only in questionnaire 9.
+            var trainingId = ScriptData.AliceTraining;
+
+            var request = new UpdateTrainingRequest
+            {
+                Id = trainingId,
+                QuestionnairesIds = [ScriptData.BobPublicQuestionnaire],
+                Labels = ["Workflow"]
+            };
+
+            var repository = CreateRepository();
+
+            var result = await repository.UpdateTrainingAsync(ScriptData.Alice, request);
+
+            result.Labels.Should().BeEquivalentTo("Workflow");
+
+            var savedLabels = await FreshContext().TrainingsLabels.Where(tl => tl.TrainingId == trainingId).ToListAsync();
+            savedLabels.Should().ContainSingle().Which.NormalizedLabelId.Should().Be(ScriptData.NormalizedLabelId(8));
+
+            var savedQuestionnaires = await FreshContext().TrainingsQuestionnaires
+                .Where(tq => tq.TrainingId == trainingId)
+                .Select(tq => tq.QuestionnaireId)
+                .ToListAsync();
+            savedQuestionnaires.Should().BeEquivalentTo([ScriptData.BobPublicQuestionnaire]);
+        }
+
+        [TestMethod]
+        public async Task UpdateTrainingAsync_LabelNotUsedByRequestedQuestionnaires_ThrowsIncorrectLabelsAndKeepsTraining()
+        {
+            // Training 7 keeps only questionnaire 23, which has "Formula" but not "Command" (questionnaire 9).
+            var trainingId = ScriptData.AliceSecondTraining;
+
+            var request = new UpdateTrainingRequest
+            {
+                Id = trainingId,
+                Name = "Should not be saved",
+                QuestionnairesIds = [ScriptData.QuestionnaireId(23)],
+                Labels = ["Formula", "Command"],
+                ShouldBeAllLabelsInQuestion = true
+            };
+
+            var repository = CreateRepository();
+
+            var act = async () => await repository.UpdateTrainingAsync(ScriptData.Alice, request);
+
+            (await act.Should().ThrowAsync<IncorrectLabelsException>())
+                .Which.Message.Should().Contain("'Command'").And.NotContain("'Formula'");
+
+            var saved = await FreshContext().Trainings
+                .Include(t => t.LabelsForTraining)
+                .Include(t => t.QuestionnairesForTraining)
+                .SingleAsync(t => t.TrainingId == trainingId);
+            saved.TrainingName.Should().NotBe("Should not be saved");
+            saved.TrainingShouldBeAllLabelsInQuestion.Should().BeFalse();
+            saved.QuestionnairesForTraining.Should().HaveCount(3);
+            saved.LabelsForTraining.Select(tl => tl.NormalizedLabelId).Should().BeEquivalentTo(
+                [ScriptData.NormalizedLabelId(12), ScriptData.NormalizedLabelId(7)]);
+        }
+
+        [TestMethod]
+        public async Task UpdateTrainingAsync_EmptyLabels_RemovesAllLabels()
+        {
+            var trainingId = ScriptData.AliceTraining;
+
+            var request = new UpdateTrainingRequest
+            {
+                Id = trainingId,
+                Labels = []
+            };
+
+            var repository = CreateRepository();
+
+            var result = await repository.UpdateTrainingAsync(ScriptData.Alice, request);
+
+            result.Labels.Should().BeEmpty();
+            result.ShouldBeAllLabelsInQuestion.Should().BeTrue();
+
+            (await FreshContext().TrainingsLabels.AnyAsync(tl => tl.TrainingId == trainingId)).Should().BeFalse();
+        }
+
+        private static UpdateTrainingRequest CreateTrainingRequest(List<Guid>? questionnairesIds, List<string>? labels) => new()
+        {
+            Name = "Training with labels",
+            LengthType = TrainingLengthType.QuestionsCount,
+            QuestionsCount = 10,
+            TimeMinutes = 0,
+            NewQuestionsFraction = 0.2m,
+            PenaltyQuestionsFraction = 0.1m,
+            QuestionnairesIds = questionnairesIds,
+            Labels = labels
+        };
     }
 }
