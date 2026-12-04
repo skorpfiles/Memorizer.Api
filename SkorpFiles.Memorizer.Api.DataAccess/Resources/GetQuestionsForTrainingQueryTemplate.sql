@@ -69,4 +69,19 @@ LEFT JOIN TrainingStats ts ON ts.TrainingResultQuestionId = q.QuestionId
 LEFT JOIN LatestTrainingTime ltt ON ltt.TrainingResultQuestionId = q.QuestionId
 LEFT JOIN memorizer.rQuestionnaire qr ON qr.QuestionnaireId = q.QuestionnaireId
 LEFT JOIN memorizer.nnQuestionUser qu ON qu.QuestionId = q.QuestionId AND qu.UserId = @ownerId
-WHERE q.ObjectIsRemoved = 0 AND q.QuestionnaireId IN ({inClause});
+WHERE q.ObjectIsRemoved = 0
+    AND q.QuestionnaireId IN ({inClause})
+    -- Filtering by the labels of the training (the IN list below holds their normalized names,
+    -- @labelsCount is their number). Without labels (@labelsCount = 0) every question passes. Otherwise a question passes
+    -- when it carries all the labels (@shouldBeAllLabelsInQuestion = 1)
+    -- or at least one of them (@shouldBeAllLabelsInQuestion = 0).
+    AND (
+        @labelsCount = 0
+        OR (
+            SELECT COUNT(DISTINCT ql.NormalizedLabelId)
+            FROM memorizer.nnQuestionLabel ql
+            INNER JOIN memorizer.rNormalizedLabel nl ON nl.NormalizedLabelId = ql.NormalizedLabelId
+            WHERE ql.QuestionId = q.QuestionId
+                AND nl.NormalizedLabelName IN ({labelsInClause})
+        ) >= CASE WHEN @shouldBeAllLabelsInQuestion = 1 THEN @labelsCount ELSE 1 END
+    );
