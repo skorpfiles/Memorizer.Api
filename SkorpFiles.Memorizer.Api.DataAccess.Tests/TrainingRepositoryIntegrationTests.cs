@@ -44,7 +44,7 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Tests
             var repository = CreateRepository();
 
             // Act
-            var actualResults = (await repository.GetQuestionsForTrainingAsync(userId, questionnairesIds)).ToList();
+            var actualResults = (await repository.GetQuestionsForTrainingAsync(userId, questionnairesIds, null, false)).ToList();
 
             // Assert
             actualResults.Should().HaveCount(expectedQuestions.Count);
@@ -134,10 +134,129 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Tests
         {
             var repository = CreateRepository();
 
-            var act = async () => await repository.GetQuestionsForTrainingAsync(ScriptData.Alice, new List<Guid>());
+            var act = async () => await repository.GetQuestionsForTrainingAsync(ScriptData.Alice, new List<Guid>(), null, false);
 
             await act.Should().ThrowAsync<ArgumentException>();
         }
+
+        // Labels of questionnaire 34 "Classical composers" (section 10 of the script): "Composer" on
+        // codes 1-8 and "Musical Form" on codes 1, 26-32 and 34, so only code 1 carries both.
+        private static readonly int[] ComposerCodes = [.. Enumerable.Range(1, 8)];
+        private static readonly int[] MusicalFormCodes = [1, .. Enumerable.Range(26, 7), 34];
+
+        [TestMethod]
+        public async Task GetQuestionsForTrainingAsync_AllLabelsRequired_ReturnsQuestionsWithEveryLabel()
+        {
+            var repository = CreateRepository();
+
+            var actual = await repository.GetQuestionsForTrainingAsync(ScriptData.Alice, [ScriptData.QuestionnaireId(34)],
+                ["Composer", "Musical Form"], shouldBeAllLabelsInQuestion: true);
+
+            actual.Select(r => r.Id).Should().BeEquivalentTo(QuestionIds(34, 1));
+        }
+
+        [TestMethod]
+        public async Task GetQuestionsForTrainingAsync_AnyLabelEnough_ReturnsQuestionsWithAtLeastOneLabel()
+        {
+            var repository = CreateRepository();
+
+            var actual = await repository.GetQuestionsForTrainingAsync(ScriptData.Alice, [ScriptData.QuestionnaireId(34)],
+                ["Composer", "Musical Form"], shouldBeAllLabelsInQuestion: false);
+
+            actual.Select(r => r.Id).Should().BeEquivalentTo(QuestionIds(34, [.. ComposerCodes.Union(MusicalFormCodes)]));
+        }
+
+        [TestMethod]
+        [DataRow(true)]
+        [DataRow(false)]
+        public async Task GetQuestionsForTrainingAsync_NoLabels_ReturnsAllQuestions(bool shouldBeAllLabelsInQuestion)
+        {
+            // 50 questions minus the removed codes 25 and 50.
+            var expected = QuestionIds(34, [.. Enumerable.Range(1, 50).Except([25, 50])]);
+            var repository = CreateRepository();
+
+            var withNull = await repository.GetQuestionsForTrainingAsync(ScriptData.Alice, [ScriptData.QuestionnaireId(34)],
+                null, shouldBeAllLabelsInQuestion);
+            var withEmpty = await repository.GetQuestionsForTrainingAsync(ScriptData.Alice, [ScriptData.QuestionnaireId(34)],
+                [], shouldBeAllLabelsInQuestion);
+
+            withNull.Select(r => r.Id).Should().BeEquivalentTo(expected);
+            withEmpty.Select(r => r.Id).Should().BeEquivalentTo(expected);
+        }
+
+        [TestMethod]
+        public async Task GetQuestionsForTrainingAsync_LabelsSpelledDifferently_MatchedByNormalizedName()
+        {
+            // "Vocabulary" is on questionnaire 1 codes 1-8 and questionnaire 4 codes 1-8; "Grammar" is on
+            // questionnaire 2 codes 26-32, 34, 35 and (as "GRAMMAR") on questionnaire 4 codes 1, 26-32, 34.
+            // Only question 1 of questionnaire 4 carries both.
+            List<Guid> questionnairesIds = [ScriptData.QuestionnaireId(1), ScriptData.QuestionnaireId(2), ScriptData.QuestionnaireId(4)];
+            List<string> labels = ["  vocabulary ", "gRaMmAr"];
+            var repository = CreateRepository();
+
+            var all = await repository.GetQuestionsForTrainingAsync(ScriptData.Alice, questionnairesIds, labels, shouldBeAllLabelsInQuestion: true);
+            var any = await repository.GetQuestionsForTrainingAsync(ScriptData.Alice, questionnairesIds, labels, shouldBeAllLabelsInQuestion: false);
+
+            all.Select(r => r.Id).Should().BeEquivalentTo(QuestionIds(4, 1));
+            any.Select(r => r.Id).Should().BeEquivalentTo(
+                QuestionIds(1, [.. Enumerable.Range(1, 8)])
+                .Concat(QuestionIds(2, [.. Enumerable.Range(26, 7), 34, 35]))
+                .Concat(QuestionIds(4, [.. Enumerable.Range(1, 8), .. Enumerable.Range(26, 7), 34])));
+        }
+
+        [TestMethod]
+        public async Task GetQuestionsForTrainingAsync_DuplicateLabels_CountedOnce()
+        {
+            // The same label twice must not raise the number of labels a question has to carry.
+            var repository = CreateRepository();
+
+            var actual = await repository.GetQuestionsForTrainingAsync(ScriptData.Alice, [ScriptData.QuestionnaireId(34)],
+                ["Composer", "COMPOSER "], shouldBeAllLabelsInQuestion: true);
+
+            actual.Select(r => r.Id).Should().BeEquivalentTo(QuestionIds(34, ComposerCodes));
+        }
+
+        [TestMethod]
+        public async Task GetQuestionsForTrainingAsync_UnknownLabel_NoQuestionHasAllButOthersStillMatchAny()
+        {
+            List<string> labels = ["Composer", "No such label"];
+            var repository = CreateRepository();
+
+            var all = await repository.GetQuestionsForTrainingAsync(ScriptData.Alice, [ScriptData.QuestionnaireId(34)], labels, shouldBeAllLabelsInQuestion: true);
+            var any = await repository.GetQuestionsForTrainingAsync(ScriptData.Alice, [ScriptData.QuestionnaireId(34)], labels, shouldBeAllLabelsInQuestion: false);
+
+            all.Should().BeEmpty();
+            any.Select(r => r.Id).Should().BeEquivalentTo(QuestionIds(34, ComposerCodes));
+        }
+
+        [TestMethod]
+        [DataRow(true)]
+        [DataRow(false)]
+        public async Task GetQuestionsForTrainingAsync_LabelOnlyOnRemovedQuestion_ReturnsNothing(bool shouldBeAllLabelsInQuestion)
+        {
+            // "Removed Question Only" is carried only by the removed question 50 of questionnaire 2.
+            var repository = CreateRepository();
+
+            var actual = await repository.GetQuestionsForTrainingAsync(ScriptData.Alice, [ScriptData.QuestionnaireId(2)],
+                ["Removed Question Only"], shouldBeAllLabelsInQuestion);
+
+            actual.Should().BeEmpty();
+        }
+
+        [TestMethod]
+        public async Task GetQuestionsForTrainingAsync_LabelsOfOtherQuestionnaires_NotPulledIn()
+        {
+            // "Vocabulary" is also on questionnaire 4, which is not requested here.
+            var repository = CreateRepository();
+
+            var actual = await repository.GetQuestionsForTrainingAsync(ScriptData.Alice, [ScriptData.QuestionnaireId(1)],
+                ["Vocabulary"], shouldBeAllLabelsInQuestion: false);
+
+            actual.Select(r => r.Id).Should().BeEquivalentTo(QuestionIds(1, [.. Enumerable.Range(1, 8)]));
+        }
+
+        private static IEnumerable<Guid> QuestionIds(int questionnaireNumber, params int[] codes) =>
+            codes.Select(code => ScriptData.QuestionId(questionnaireNumber, code));
 
         [TestMethod]
         public async Task GetUserQuestionStatusAsync_ExistingStatus_ReturnsIt()

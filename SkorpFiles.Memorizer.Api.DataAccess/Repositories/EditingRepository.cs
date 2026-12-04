@@ -179,7 +179,7 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Repositories
             //Getting data
             var userIdString = userId.ToAspNetUserIdString();
 
-            var normalizedLabels = request.Labels?.Select(l => Normalize(l)).ToList() ?? [];
+            var normalizedLabels = request.Labels?.Select(Utils.NormalizeLabelName).ToList() ?? [];
 
             var foundQuestionsAndStatuses =
                 from question in DbContext.Questions
@@ -1073,7 +1073,7 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Repositories
 
             var requestedLabelsByNormalizedName = new Dictionary<string, string>();
             foreach (var label in labels)
-                requestedLabelsByNormalizedName.TryAdd(Normalize(label), label.Trim());
+                requestedLabelsByNormalizedName.TryAdd(Utils.NormalizeLabelName(label), label.Trim());
 
             var normalizedNames = requestedLabelsByNormalizedName.Keys.ToList();
 
@@ -1154,11 +1154,6 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Repositories
                 questionnaire.OwnerName = questionnaireWithRelations.Owner?.UserName;
             }
             return questionnaire;
-        }
-
-        private static string Normalize(string input)
-        {
-            return input.Trim().ToUpperInvariant();
         }
     }
 }
