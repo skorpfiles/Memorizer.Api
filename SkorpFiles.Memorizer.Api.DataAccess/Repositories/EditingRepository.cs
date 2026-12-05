@@ -140,6 +140,12 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Repositories
             return result;
         }
 
+        public async Task<GetQuestionsCountsResult> GetQuestionsCountsAsync(Guid userId, Guid questionnaireId, GetQuestionsCountsRequest request) =>
+            await GetQuestionsCountsAsync(userId, request, questionnaireId, null);
+
+        public async Task<GetQuestionsCountsResult> GetQuestionsCountsAsync(Guid userId, int questionnaireCode, GetQuestionsCountsRequest request) =>
+            await GetQuestionsCountsAsync(userId, request, null, questionnaireCode);
+
         public async Task<Api.Models.PaginatedCollection<Api.Models.ExistingQuestion>> GetQuestionsAsync(Guid userId, GetQuestionsRequest request)
         {
             ArgumentNullException.ThrowIfNull(request);
@@ -908,7 +914,7 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Repositories
 
             var groupResult =
                 await (from questionnaire in GetBasicQuestionnaireQuery(questionnaireId, questionnaireCode)
-                       from question in DbContext.Questions.Where(q => q.QuestionnaireId == questionnaire.QuestionnaireId).DefaultIfEmpty()
+                       from question in DbContext.Questions.Where(q => q.QuestionnaireId == questionnaire.QuestionnaireId && !q.ObjectIsRemoved).DefaultIfEmpty()
                        from questionUser in DbContext.QuestionsUsers.Where(qu => qu.QuestionId == question.QuestionId && qu.UserId == userId.ToAspNetUserIdString()).DefaultIfEmpty()
                        group new { question, questionUser } by questionnaire into questionnaireGroup
                        select new
@@ -946,6 +952,58 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Repositories
             }
             else
                 throw new ObjectNotFoundException("Questionnaire with such ID or code is not found.");
+        }
+
+        private async Task<GetQuestionsCountsResult> GetQuestionsCountsAsync(Guid userId, GetQuestionsCountsRequest request, Guid? questionnaireId = null, int? questionnaireCode = null)
+        {
+            ArgumentNullException.ThrowIfNull(request);
+
+            var normalizedLabels = CheckLabelsFilterRequest(request.Labels);
+
+            // Throws when the questionnaire doesn't exist or is a private questionnaire of another user.
+            var questionnaireResult = await GetSpecialQuestionnaireInfoAsync(userId, questionnaireId, questionnaireCode);
+
+            var userIdString = userId.ToAspNetUserIdString();
+
+            var questionsQuery = DbContext.Questions.Where(q =>
+                q.QuestionnaireId == questionnaireResult.QuestionnaireId && !q.ObjectIsRemoved);
+
+            // Without labels every question passes. Otherwise a question passes when it carries all the labels
+            // (ShouldBeAllLabelsInQuestion) or at least one of them - the same rule as the training's question
+            // selection in GetQuestionsForTrainingQueryTemplate.sql.
+            if (normalizedLabels.Count > 0)
+            {
+                var requiredLabelsCount = request.ShouldBeAllLabelsInQuestion ? normalizedLabels.Count : 1;
+                questionsQuery = questionsQuery.Where(q => q.LabelsForQuestion
+                    .Where(ql => normalizedLabels.Contains(ql.NormalizedLabel!.NormalizedLabelName))
+                    .Select(ql => ql.NormalizedLabelId)
+                    .Distinct()
+                    .Count() >= requiredLabelsCount);
+            }
+
+            var countsResult =
+                await (from question in questionsQuery
+                       from questionUser in DbContext.QuestionsUsers.Where(qu => qu.QuestionId == question.QuestionId && qu.UserId == userIdString).DefaultIfEmpty()
+                       group new { question, questionUser } by question.QuestionnaireId into questionsGroup
+                       select new
+                       {
+                           QuestionsTotalCount = questionsGroup.Count(),
+                           QuestionsNewCount = questionsGroup.Count(q => q.questionUser == null || q.questionUser.QuestionUserIsNew),
+                           QuestionsRecheckCount = questionsGroup.Count(q => q.questionUser != null && q.questionUser.QuestionUserPenaltyPoints > 0),
+                           TotalTrainingTimeSeconds = questionsGroup.Sum(q => (long)q.question.QuestionEstimatedTrainingTimeSeconds)
+                       }).SingleOrDefaultAsync();
+
+            // There is no group at all when no question passes the filter.
+            return new GetQuestionsCountsResult
+            {
+                CountsOfQuestions = new QuestionsCounts
+                {
+                    Total = countsResult?.QuestionsTotalCount ?? 0,
+                    New = countsResult?.QuestionsNewCount ?? 0,
+                    Rechecked = countsResult?.QuestionsRecheckCount ?? 0
+                },
+                TotalTrainingTimeSeconds = countsResult?.TotalTrainingTimeSeconds ?? 0
+            };
         }
 
         private async Task DeleteQuestionnaireAsync(Guid userId, Guid? questionnaireId = null, int? questionnaireCode = null)
@@ -1058,6 +1116,33 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Repositories
             }
 
             return labelsList;
+        }
+
+        /// <summary>
+        /// Checks the labels the questions of a questionnaire are filtered by.
+        /// </summary>
+        /// <returns>The distinct normalized names of the labels; empty when there are no labels.</returns>
+        /// <exception cref="IncorrectLabelsException">There are too many labels, or some of them are empty or too long.</exception>
+        private static List<string> CheckLabelsFilterRequest(IEnumerable<string>? labels)
+        {
+            if (labels == null)
+                return [];
+
+            var labelsList = labels.ToList();
+
+            if (labelsList.Count > Restrictions.MaxCountOfLabelsForQuestionsFilter)
+                throw new IncorrectLabelsException($"The count of labels for filtering questions should not exceed {Restrictions.MaxCountOfLabelsForQuestionsFilter}.");
+
+            foreach (var label in labelsList)
+            {
+                if (string.IsNullOrWhiteSpace(label))
+                    throw new IncorrectLabelsException("All labels should have text.");
+
+                if (label.Length > Restrictions.LabelNameMaxLength)
+                    throw new IncorrectLabelsException($"The length of a label cannot exceed {Restrictions.LabelNameMaxLength} characters.");
+            }
+
+            return labelsList.Select(Utils.NormalizeLabelName).Distinct().ToList();
         }
 
         /// <summary>
