@@ -914,7 +914,7 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Repositories
 
             var groupResult =
                 await (from questionnaire in GetBasicQuestionnaireQuery(questionnaireId, questionnaireCode)
-                       from question in DbContext.Questions.Where(q => q.QuestionnaireId == questionnaire.QuestionnaireId).DefaultIfEmpty()
+                       from question in DbContext.Questions.Where(q => q.QuestionnaireId == questionnaire.QuestionnaireId && !q.ObjectIsRemoved).DefaultIfEmpty()
                        from questionUser in DbContext.QuestionsUsers.Where(qu => qu.QuestionId == question.QuestionId && qu.UserId == userId.ToAspNetUserIdString()).DefaultIfEmpty()
                        group new { question, questionUser } by questionnaire into questionnaireGroup
                        select new

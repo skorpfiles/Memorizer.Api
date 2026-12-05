@@ -73,7 +73,7 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Tests
             var questionnaireId = ScriptData.AlicePublicQuestionnaire;
 
             var expected = await DbContext.Questionnaires.SingleAsync(q => q.QuestionnaireId == questionnaireId);
-            var expectedTotalQuestions = await DbContext.Questions.CountAsync(q => q.QuestionnaireId == questionnaireId);
+            var expectedTotalQuestions = await DbContext.Questions.CountAsync(q => q.QuestionnaireId == questionnaireId && !q.ObjectIsRemoved);
 
             var repository = CreateRepository();
 
@@ -85,6 +85,27 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Tests
             result.Availability.Should().Be(expected.QuestionnaireAvailability);
             result.OwnerId.Should().Be(userId);
             result.CountsOfQuestions!.Total.Should().Be(expectedTotalQuestions);
+        }
+
+        [TestMethod]
+        public async Task GetQuestionnaireAsync_CountsAndTime_ExcludeRemovedQuestions()
+        {
+            // carol has statuses on several questions of alice's public questionnaire 2, one of them
+            // (code 25) on a removed question; codes 25 and 50 are removed.
+            var userId = ScriptData.Carol;
+            var expected = await ExpectedQuestionsCountsAsync(userId, 2, [.. Enumerable.Range(1, 50).Except([25, 50])]);
+
+            var repository = CreateRepository();
+
+            var result = await repository.GetQuestionnaireAsync(userId, ScriptData.AlicePublicQuestionnaire, calculateTime: true, includeLabelsList: false);
+            var countsWithoutLabels = await repository.GetQuestionsCountsAsync(userId, ScriptData.AlicePublicQuestionnaire, new GetQuestionsCountsRequest());
+
+            result.Should().NotBeNull();
+            result!.CountsOfQuestions.Should().BeEquivalentTo(expected.CountsOfQuestions);
+            result.TotalTrainingTimeSeconds.Should().Be(expected.TotalTrainingTimeSeconds);
+            // Without labels, GetQuestionsCounts reports exactly what GetQuestionnaire does.
+            countsWithoutLabels.CountsOfQuestions.Should().BeEquivalentTo(result.CountsOfQuestions);
+            countsWithoutLabels.TotalTrainingTimeSeconds.Should().Be(result.TotalTrainingTimeSeconds);
         }
 
         [TestMethod]
