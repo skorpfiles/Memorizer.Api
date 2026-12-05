@@ -41,6 +41,7 @@ namespace SkorpFiles.Memorizer.Api.Web.Mapping
                     opts.Condition(src => src.SortDirection != null && Enum.TryParse<SortDirection>(src.SortDirection, true, out _));
                     opts.MapFrom(src => Enum.Parse<SortDirection>(src.SortDirection!, true));
                 });
+            CreateMap<GetQuestionsCountsRequest, SkorpFiles.Memorizer.Api.Models.RequestModels.GetQuestionsCountsRequest>();
             CreateMap<PutQuestionnaireRequest, SkorpFiles.Memorizer.Api.Models.RequestModels.UpdateQuestionnaireRequest>()
                 .ForMember(dest => dest.Availability, opts =>
                 {
