@@ -55,6 +55,19 @@ namespace SkorpFiles.Memorizer.Api.Web.Controllers
                 (businessLogicResult) => Ok(_mapper.Map<Questionnaire>(businessLogicResult)));
         }
 
+        // POST rather than GET: the labels filter travels in the body, and browsers can't send a body with GET.
+        [Route("Questionnaire/{idOrCode}/QuestionsCounts")]
+        [HttpPost]
+        [Authorize(AuthenticationSchemes = JwtBearerDefaults.AuthenticationScheme)]
+        public async Task<IActionResult> GetQuestionsCountsAsync(string idOrCode, Web.Models.Requests.Repository.GetQuestionsCountsRequest request)
+        {
+            var businessLogicRequest = _mapper.Map<Api.Models.RequestModels.GetQuestionsCountsRequest>(request);
+            return await SwitchIdOrCodeAndExecuteActionToBusinessLogicAsync(idOrCode,
+                async (id) => await _editingLogic.GetQuestionsCountsAsync(await GetCurrentUserGuidAsync(), id, businessLogicRequest),
+                async (code) => await _editingLogic.GetQuestionsCountsAsync(await GetCurrentUserGuidAsync(), code, businessLogicRequest),
+                (businessLogicResult) => Ok(_mapper.Map<GetQuestionsCountsResponse>(businessLogicResult)));
+        }
+
         [Route("Questionnaire")]
         [HttpPut]
         [Authorize(AuthenticationSchemes = JwtBearerDefaults.AuthenticationScheme)]
