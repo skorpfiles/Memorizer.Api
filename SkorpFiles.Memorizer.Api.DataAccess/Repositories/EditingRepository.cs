@@ -140,7 +140,7 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Repositories
             return result;
         }
 
-        public async Task<IEnumerable<QuestionnaireQuestionsCounts>> GetQuestionsCountsAsync(Guid userId, GetQuestionsCountsRequest request)
+        public async Task<GetQuestionsCountsResult> GetQuestionsCountsAsync(Guid userId, GetQuestionsCountsRequest request)
         {
             ArgumentNullException.ThrowIfNull(request);
 
@@ -148,7 +148,7 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Repositories
             var questionnairesIds = request.QuestionnairesIds?.Distinct().ToList() ?? [];
 
             if (questionnairesIds.Count == 0)
-                return [];
+                return new GetQuestionsCountsResult();
 
             // Throws when one of the questionnaires doesn't exist or is a private questionnaire of another user.
             await CheckQuestionnairesAvailabilityForReadingAsync(userId, questionnairesIds);
@@ -171,35 +171,30 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Repositories
                     .Count() >= requiredLabelsCount);
             }
 
-            var countsByQuestionnaireId =
+            // At most one row per requested questionnaire, summed up below. A questionnaire has no row when none
+            // of its questions passes the filter.
+            var countsByQuestionnaire =
                 await (from question in questionsQuery
                        from questionUser in DbContext.QuestionsUsers.Where(qu => qu.QuestionId == question.QuestionId && qu.UserId == userIdString).DefaultIfEmpty()
                        group new { question, questionUser } by question.QuestionnaireId into questionsGroup
                        select new
                        {
-                           QuestionnaireId = questionsGroup.Key,
                            QuestionsTotalCount = questionsGroup.Count(),
                            QuestionsNewCount = questionsGroup.Count(q => q.questionUser == null || q.questionUser.QuestionUserIsNew),
                            QuestionsRecheckCount = questionsGroup.Count(q => q.questionUser != null && q.questionUser.QuestionUserPenaltyPoints > 0),
                            TotalTrainingTimeSeconds = questionsGroup.Sum(q => (long)q.question.QuestionEstimatedTrainingTimeSeconds)
-                       }).ToDictionaryAsync(c => c.QuestionnaireId);
+                       }).ToListAsync();
 
-            // In the order of the request. A questionnaire has no group when none of its questions passes the filter.
-            return questionnairesIds.Select(questionnaireId =>
-                countsByQuestionnaireId.TryGetValue(questionnaireId, out var counts)
-                    ? new QuestionnaireQuestionsCounts
-                    {
-                        QuestionnaireId = questionnaireId,
-                        CountsOfQuestions = new QuestionsCounts
-                        {
-                            Total = counts.QuestionsTotalCount,
-                            New = counts.QuestionsNewCount,
-                            Rechecked = counts.QuestionsRecheckCount
-                        },
-                        TotalTrainingTimeSeconds = counts.TotalTrainingTimeSeconds
-                    }
-                    : new QuestionnaireQuestionsCounts { QuestionnaireId = questionnaireId })
-                .ToList();
+            return new GetQuestionsCountsResult
+            {
+                CountsOfQuestions = new QuestionsCounts
+                {
+                    Total = countsByQuestionnaire.Sum(c => c.QuestionsTotalCount),
+                    New = countsByQuestionnaire.Sum(c => c.QuestionsNewCount),
+                    Rechecked = countsByQuestionnaire.Sum(c => c.QuestionsRecheckCount)
+                },
+                TotalTrainingTimeSeconds = countsByQuestionnaire.Sum(c => c.TotalTrainingTimeSeconds)
+            };
         }
 
         public async Task<Api.Models.PaginatedCollection<Api.Models.ExistingQuestion>> GetQuestionsAsync(Guid userId, GetQuestionsRequest request)

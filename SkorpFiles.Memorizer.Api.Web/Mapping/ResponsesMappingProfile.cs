@@ -16,8 +16,7 @@ namespace SkorpFiles.Memorizer.Api.Web.Mapping
                 .ForMember(dest => dest.Questions, opts => opts.MapFrom(src => src.Items.ToList()));
             CreateMap<SkorpFiles.Memorizer.Api.Models.PaginatedCollection<SkorpFiles.Memorizer.Api.Models.Training>, GetTrainingsResponse>()
                 .ForMember(dest => dest.Trainings, opts => opts.MapFrom(src => src.Items.ToList()));
-            CreateMap<IEnumerable<SkorpFiles.Memorizer.Api.Models.QuestionnaireQuestionsCounts>, GetQuestionsCountsResponse>()
-                .ForMember(dest => dest.Questionnaires, opts => opts.MapFrom(src => src.ToList()));
+            CreateMap<SkorpFiles.Memorizer.Api.Models.GetQuestionsCountsResult, GetQuestionsCountsResponse>();
             CreateMap<IEnumerable<Api.Models.ExistingQuestion>, StartTrainingResponse>()
                 .ForMember(dest => dest.Questions, opts => opts.MapFrom(src => src.ToList()));
         }

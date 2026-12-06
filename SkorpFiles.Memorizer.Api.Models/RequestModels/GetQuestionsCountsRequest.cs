@@ -7,8 +7,8 @@ namespace SkorpFiles.Memorizer.Api.Models.RequestModels
     public class GetQuestionsCountsRequest
     {
         /// <summary>
-        /// The questionnaires to calculate the counts for, each separately. Duplicates are counted once.
-        /// Null or empty: there is nothing to calculate.
+        /// The questionnaires whose questions are counted, all together. Duplicates are counted once.
+        /// Null or empty: nothing is counted.
         /// </summary>
         public IEnumerable<Guid>? QuestionnairesIds { get; set; }
 
