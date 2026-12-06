@@ -52,6 +52,7 @@ namespace SkorpFiles.Memorizer.Api.Web.Mapping
                 .ForMember(dest => dest.LastTime, opts => opts.MapFrom(src => src.LastTimeUtc));
             CreateMap<SkorpFiles.Memorizer.Api.Models.Questionnaire, QuestionnaireForTraining>();
             CreateMap<SkorpFiles.Memorizer.Api.Models.QuestionsCounts, QuestionsCounts>();
+            CreateMap<SkorpFiles.Memorizer.Api.Models.QuestionnaireQuestionsCounts, QuestionnaireQuestionsCounts>();
             CreateMap<Api.Models.ExistingQuestion, QuestionForTraining>();
         }
     }

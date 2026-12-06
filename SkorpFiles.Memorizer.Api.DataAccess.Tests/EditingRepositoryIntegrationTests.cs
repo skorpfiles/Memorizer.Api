@@ -98,7 +98,7 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Tests
             var repository = CreateRepository();
 
             var result = await repository.GetQuestionnaireAsync(userId, ScriptData.AlicePublicQuestionnaire, calculateTime: true, includeLabelsList: false);
-            var countsWithoutLabels = await repository.GetQuestionsCountsAsync(userId, ScriptData.AlicePublicQuestionnaire, new GetQuestionsCountsRequest());
+            var countsWithoutLabels = await GetSingleQuestionsCountsAsync(userId, ScriptData.AlicePublicQuestionnaire);
 
             result.Should().NotBeNull();
             result!.CountsOfQuestions.Should().BeEquivalentTo(expected.CountsOfQuestions);
@@ -201,9 +201,12 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Tests
 
         // Labels of questionnaire 2 "Spanish: everyday verbs" (section 10 of the script): "Conjugation" on
         // codes 21-24 and 26, "Grammar" on codes 26-32, 34 and 35, so only code 26 carries both. "Grammar"
-        // is also on questionnaire 4 (as "GRAMMAR"), which must never be counted here.
+        // is also on questionnaire 4 (as "GRAMMAR"), which must never be counted for questionnaire 2.
         private static readonly int[] ConjugationCodes = [.. Enumerable.Range(21, 4), 26];
         private static readonly int[] GrammarCodes = [.. Enumerable.Range(26, 7), 34, 35];
+
+        // "GRAMMAR" on questionnaire 4 "German: nouns and their articles" (alice's, public): codes 1, 26-32 and 34.
+        private static readonly int[] GermanGrammarCodes = [1, .. Enumerable.Range(26, 7), 34];
 
         [TestMethod]
         public async Task GetQuestionsCountsAsync_NoLabels_CountsAllNonRemovedQuestions()
@@ -215,12 +218,8 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Tests
             expected.CountsOfQuestions.Rechecked.Should().BePositive("the fixture should exercise the rechecked count");
             expected.CountsOfQuestions.New.Should().BeLessThan(expected.CountsOfQuestions.Total, "the fixture should exercise the new count");
 
-            var repository = CreateRepository();
-
-            var withNull = await repository.GetQuestionsCountsAsync(userId, ScriptData.AlicePublicQuestionnaire,
-                new GetQuestionsCountsRequest { Labels = null, ShouldBeAllLabelsInQuestion = true });
-            var withEmpty = await repository.GetQuestionsCountsAsync(userId, ScriptData.AlicePublicQuestionnaire,
-                new GetQuestionsCountsRequest { Labels = [], ShouldBeAllLabelsInQuestion = false });
+            var withNull = await GetSingleQuestionsCountsAsync(userId, ScriptData.AlicePublicQuestionnaire, labels: null, shouldBeAllLabelsInQuestion: true);
+            var withEmpty = await GetSingleQuestionsCountsAsync(userId, ScriptData.AlicePublicQuestionnaire, labels: [], shouldBeAllLabelsInQuestion: false);
 
             withNull.Should().BeEquivalentTo(expected);
             withEmpty.Should().BeEquivalentTo(expected);
@@ -231,10 +230,9 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Tests
         {
             var userId = ScriptData.Carol;
             var expected = await ExpectedQuestionsCountsAsync(userId, 2, 26);
-            var repository = CreateRepository();
 
-            var result = await repository.GetQuestionsCountsAsync(userId, ScriptData.AlicePublicQuestionnaire,
-                new GetQuestionsCountsRequest { Labels = ["Conjugation", "Grammar"], ShouldBeAllLabelsInQuestion = true });
+            var result = await GetSingleQuestionsCountsAsync(userId, ScriptData.AlicePublicQuestionnaire,
+                ["Conjugation", "Grammar"], shouldBeAllLabelsInQuestion: true);
 
             result.Should().BeEquivalentTo(expected);
             result.CountsOfQuestions.Total.Should().Be(1);
@@ -245,10 +243,9 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Tests
         {
             var userId = ScriptData.Carol;
             var expected = await ExpectedQuestionsCountsAsync(userId, 2, [.. ConjugationCodes.Union(GrammarCodes)]);
-            var repository = CreateRepository();
 
-            var result = await repository.GetQuestionsCountsAsync(userId, ScriptData.AlicePublicQuestionnaire,
-                new GetQuestionsCountsRequest { Labels = ["Conjugation", "Grammar"], ShouldBeAllLabelsInQuestion = false });
+            var result = await GetSingleQuestionsCountsAsync(userId, ScriptData.AlicePublicQuestionnaire,
+                ["Conjugation", "Grammar"], shouldBeAllLabelsInQuestion: false);
 
             result.Should().BeEquivalentTo(expected);
             result.CountsOfQuestions.Total.Should().Be(13);
@@ -261,12 +258,9 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Tests
         {
             var userId = ScriptData.Alice;
             List<string> labels = ["  conjugation ", "GRAMMAR"];
-            var repository = CreateRepository();
 
-            var all = await repository.GetQuestionsCountsAsync(userId, ScriptData.AlicePublicQuestionnaire,
-                new GetQuestionsCountsRequest { Labels = labels, ShouldBeAllLabelsInQuestion = true });
-            var any = await repository.GetQuestionsCountsAsync(userId, ScriptData.AlicePublicQuestionnaire,
-                new GetQuestionsCountsRequest { Labels = labels, ShouldBeAllLabelsInQuestion = false });
+            var all = await GetSingleQuestionsCountsAsync(userId, ScriptData.AlicePublicQuestionnaire, labels, shouldBeAllLabelsInQuestion: true);
+            var any = await GetSingleQuestionsCountsAsync(userId, ScriptData.AlicePublicQuestionnaire, labels, shouldBeAllLabelsInQuestion: false);
 
             all.Should().BeEquivalentTo(await ExpectedQuestionsCountsAsync(userId, 2, 26));
             any.Should().BeEquivalentTo(await ExpectedQuestionsCountsAsync(userId, 2, [.. ConjugationCodes.Union(GrammarCodes)]));
@@ -277,10 +271,9 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Tests
         {
             // The same label twice must not raise the number of labels a question has to carry.
             var userId = ScriptData.Alice;
-            var repository = CreateRepository();
 
-            var result = await repository.GetQuestionsCountsAsync(userId, ScriptData.AlicePublicQuestionnaire,
-                new GetQuestionsCountsRequest { Labels = ["Grammar", "grammar "], ShouldBeAllLabelsInQuestion = true });
+            var result = await GetSingleQuestionsCountsAsync(userId, ScriptData.AlicePublicQuestionnaire,
+                ["Grammar", "grammar "], shouldBeAllLabelsInQuestion: true);
 
             result.Should().BeEquivalentTo(await ExpectedQuestionsCountsAsync(userId, 2, GrammarCodes));
         }
@@ -290,14 +283,11 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Tests
         {
             var userId = ScriptData.Alice;
             List<string> labels = ["Grammar", "No such label"];
-            var repository = CreateRepository();
 
-            var all = await repository.GetQuestionsCountsAsync(userId, ScriptData.AlicePublicQuestionnaire,
-                new GetQuestionsCountsRequest { Labels = labels, ShouldBeAllLabelsInQuestion = true });
-            var any = await repository.GetQuestionsCountsAsync(userId, ScriptData.AlicePublicQuestionnaire,
-                new GetQuestionsCountsRequest { Labels = labels, ShouldBeAllLabelsInQuestion = false });
+            var all = await GetSingleQuestionsCountsAsync(userId, ScriptData.AlicePublicQuestionnaire, labels, shouldBeAllLabelsInQuestion: true);
+            var any = await GetSingleQuestionsCountsAsync(userId, ScriptData.AlicePublicQuestionnaire, labels, shouldBeAllLabelsInQuestion: false);
 
-            all.Should().BeEquivalentTo(new GetQuestionsCountsResult());
+            all.Should().BeEquivalentTo(NoQuestionsCounted(ScriptData.AlicePublicQuestionnaire));
             any.Should().BeEquivalentTo(await ExpectedQuestionsCountsAsync(userId, 2, GrammarCodes));
         }
 
@@ -307,49 +297,94 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Tests
         public async Task GetQuestionsCountsAsync_LabelOnlyOnRemovedQuestion_CountsNothing(bool shouldBeAllLabelsInQuestion)
         {
             // "Removed Question Only" is carried only by the removed question 50 of questionnaire 2.
-            var repository = CreateRepository();
+            var result = await GetSingleQuestionsCountsAsync(ScriptData.Alice, ScriptData.AlicePublicQuestionnaire,
+                ["Removed Question Only"], shouldBeAllLabelsInQuestion);
 
-            var result = await repository.GetQuestionsCountsAsync(ScriptData.Alice, ScriptData.AlicePublicQuestionnaire,
-                new GetQuestionsCountsRequest { Labels = ["Removed Question Only"], ShouldBeAllLabelsInQuestion = shouldBeAllLabelsInQuestion });
-
-            result.Should().BeEquivalentTo(new GetQuestionsCountsResult());
+            result.Should().BeEquivalentTo(NoQuestionsCounted(ScriptData.AlicePublicQuestionnaire));
         }
 
         [TestMethod]
-        public async Task GetQuestionsCountsAsync_ByCode_ReturnsSameAsById()
+        public async Task GetQuestionsCountsAsync_SeveralQuestionnaires_CountsEachSeparatelyInRequestOrder()
+        {
+            // "Grammar" is on questionnaires 2 and 4 but not on alice's private questionnaire 1, which is
+            // still returned, with nothing counted.
+            var userId = ScriptData.Alice;
+            var repository = CreateRepository();
+
+            var result = await repository.GetQuestionsCountsAsync(userId, new GetQuestionsCountsRequest
+            {
+                QuestionnairesIds = [ScriptData.QuestionnaireId(4), ScriptData.AlicePublicQuestionnaire, ScriptData.AlicePrivateQuestionnaire],
+                Labels = ["Grammar"],
+                ShouldBeAllLabelsInQuestion = false
+            });
+
+            result.Should().BeEquivalentTo(
+                [
+                    await ExpectedQuestionsCountsAsync(userId, 4, GermanGrammarCodes),
+                    await ExpectedQuestionsCountsAsync(userId, 2, GrammarCodes),
+                    NoQuestionsCounted(ScriptData.AlicePrivateQuestionnaire)
+                ],
+                options => options.WithStrictOrdering());
+        }
+
+        [TestMethod]
+        public async Task GetQuestionsCountsAsync_DuplicateQuestionnaires_ReturnedOnce()
         {
             var userId = ScriptData.Carol;
-            var questionnaire = await DbContext.Questionnaires.SingleAsync(q => q.QuestionnaireId == ScriptData.AlicePublicQuestionnaire);
-            var request = new GetQuestionsCountsRequest { Labels = ["Conjugation", "Grammar"], ShouldBeAllLabelsInQuestion = false };
             var repository = CreateRepository();
 
-            var byId = await repository.GetQuestionsCountsAsync(userId, questionnaire.QuestionnaireId, request);
-            var byCode = await repository.GetQuestionsCountsAsync(userId, questionnaire.QuestionnaireCode, request);
+            var result = await repository.GetQuestionsCountsAsync(userId, new GetQuestionsCountsRequest
+            {
+                QuestionnairesIds = [ScriptData.AlicePublicQuestionnaire, ScriptData.AlicePublicQuestionnaire],
+                Labels = ["Conjugation"]
+            });
 
-            byCode.Should().BeEquivalentTo(byId);
-            byCode.CountsOfQuestions.Total.Should().Be(13);
+            result.Should().BeEquivalentTo([await ExpectedQuestionsCountsAsync(userId, 2, ConjugationCodes)]);
         }
 
         [TestMethod]
-        public async Task GetQuestionsCountsAsync_ForeignPrivate_ThrowsAccessDenied()
+        public async Task GetQuestionsCountsAsync_NoQuestionnaires_ReturnsEmpty()
         {
             var repository = CreateRepository();
 
-            var act = async () => await repository.GetQuestionsCountsAsync(ScriptData.Alice, ScriptData.BobPrivateQuestionnaire,
-                new GetQuestionsCountsRequest());
+            var withNull = await repository.GetQuestionsCountsAsync(ScriptData.Alice,
+                new GetQuestionsCountsRequest { QuestionnairesIds = null, Labels = ["Grammar"] });
+            var withEmpty = await repository.GetQuestionsCountsAsync(ScriptData.Alice,
+                new GetQuestionsCountsRequest { QuestionnairesIds = [], Labels = ["Grammar"] });
+
+            withNull.Should().BeEmpty();
+            withEmpty.Should().BeEmpty();
+        }
+
+        [TestMethod]
+        public async Task GetQuestionsCountsAsync_OneForeignPrivate_ThrowsAccessDenied()
+        {
+            var repository = CreateRepository();
+
+            var act = async () => await repository.GetQuestionsCountsAsync(ScriptData.Alice, new GetQuestionsCountsRequest
+            {
+                QuestionnairesIds = [ScriptData.AlicePublicQuestionnaire, ScriptData.BobPrivateQuestionnaire]
+            });
 
             await act.Should().ThrowAsync<AccessDeniedForUserException>();
         }
 
         [TestMethod]
-        public async Task GetQuestionsCountsAsync_RemovedQuestionnaire_ThrowsNotFound()
+        public async Task GetQuestionsCountsAsync_OneRemovedOrMissing_ThrowsNotFound()
         {
             var repository = CreateRepository();
 
-            var act = async () => await repository.GetQuestionsCountsAsync(ScriptData.Alice, ScriptData.AliceRemovedQuestionnaire,
-                new GetQuestionsCountsRequest());
+            var withRemoved = async () => await repository.GetQuestionsCountsAsync(ScriptData.Alice, new GetQuestionsCountsRequest
+            {
+                QuestionnairesIds = [ScriptData.AlicePublicQuestionnaire, ScriptData.AliceRemovedQuestionnaire]
+            });
+            var withMissing = async () => await repository.GetQuestionsCountsAsync(ScriptData.Alice, new GetQuestionsCountsRequest
+            {
+                QuestionnairesIds = [ScriptData.AlicePublicQuestionnaire, Guid.NewGuid()]
+            });
 
-            await act.Should().ThrowAsync<ObjectNotFoundException>();
+            await withRemoved.Should().ThrowAsync<ObjectNotFoundException>();
+            await withMissing.Should().ThrowAsync<ObjectNotFoundException>();
         }
 
         [TestMethod]
@@ -357,10 +392,7 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Tests
         [DataRow("   ")]
         public async Task GetQuestionsCountsAsync_EmptyLabel_ThrowsIncorrectLabels(string label)
         {
-            var repository = CreateRepository();
-
-            var act = async () => await repository.GetQuestionsCountsAsync(ScriptData.Alice, ScriptData.AlicePublicQuestionnaire,
-                new GetQuestionsCountsRequest { Labels = ["Grammar", label] });
+            var act = async () => await GetSingleQuestionsCountsAsync(ScriptData.Alice, ScriptData.AlicePublicQuestionnaire, ["Grammar", label]);
 
             await act.Should().ThrowAsync<IncorrectLabelsException>();
         }
@@ -368,10 +400,8 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Tests
         [TestMethod]
         public async Task GetQuestionsCountsAsync_TooLongLabel_ThrowsIncorrectLabels()
         {
-            var repository = CreateRepository();
-
-            var act = async () => await repository.GetQuestionsCountsAsync(ScriptData.Alice, ScriptData.AlicePublicQuestionnaire,
-                new GetQuestionsCountsRequest { Labels = [new string('a', Api.Models.Utils.Restrictions.LabelNameMaxLength + 1)] });
+            var act = async () => await GetSingleQuestionsCountsAsync(ScriptData.Alice, ScriptData.AlicePublicQuestionnaire,
+                [new string('a', Api.Models.Utils.Restrictions.LabelNameMaxLength + 1)]);
 
             await act.Should().ThrowAsync<IncorrectLabelsException>();
         }
@@ -382,19 +412,36 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Tests
             var labels = Enumerable.Range(1, Api.Models.Utils.Restrictions.MaxCountOfLabelsForQuestionsFilter + 1)
                 .Select(i => $"Label {i}")
                 .ToList();
-            var repository = CreateRepository();
 
-            var act = async () => await repository.GetQuestionsCountsAsync(ScriptData.Alice, ScriptData.AlicePublicQuestionnaire,
-                new GetQuestionsCountsRequest { Labels = labels });
+            var act = async () => await GetSingleQuestionsCountsAsync(ScriptData.Alice, ScriptData.AlicePublicQuestionnaire, labels);
 
             await act.Should().ThrowAsync<IncorrectLabelsException>();
         }
 
         /// <summary>
+        /// Calls GetQuestionsCountsAsync for a single questionnaire and returns the one entry it reports.
+        /// </summary>
+        private async Task<QuestionnaireQuestionsCounts> GetSingleQuestionsCountsAsync(Guid userId, Guid questionnaireId,
+            List<string>? labels = null, bool shouldBeAllLabelsInQuestion = false)
+        {
+            var result = await CreateRepository().GetQuestionsCountsAsync(userId, new GetQuestionsCountsRequest
+            {
+                QuestionnairesIds = [questionnaireId],
+                Labels = labels,
+                ShouldBeAllLabelsInQuestion = shouldBeAllLabelsInQuestion
+            });
+
+            return result.Should().ContainSingle().Subject;
+        }
+
+        private static QuestionnaireQuestionsCounts NoQuestionsCounted(Guid questionnaireId) =>
+            new() { QuestionnaireId = questionnaireId };
+
+        /// <summary>
         /// The counts and total training time the repository should report for the given questions of a
         /// questionnaire, worked out here from the seeded rows rather than by the repository's query.
         /// </summary>
-        private async Task<GetQuestionsCountsResult> ExpectedQuestionsCountsAsync(Guid userId, int questionnaireNumber, params int[] codes)
+        private async Task<QuestionnaireQuestionsCounts> ExpectedQuestionsCountsAsync(Guid userId, int questionnaireNumber, params int[] codes)
         {
             var questionsIds = codes.Select(code => ScriptData.QuestionId(questionnaireNumber, code)).ToList();
             var userIdString = userId.ToAspNetUserIdString();
@@ -408,8 +455,9 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Tests
                 .Where(qu => qu.UserId == userIdString && questionsIds.Contains(qu.QuestionId))
                 .ToDictionaryAsync(qu => qu.QuestionId);
 
-            return new GetQuestionsCountsResult
+            return new QuestionnaireQuestionsCounts
             {
+                QuestionnaireId = ScriptData.QuestionnaireId(questionnaireNumber),
                 CountsOfQuestions = new QuestionsCounts
                 {
                     Total = questions.Count,
