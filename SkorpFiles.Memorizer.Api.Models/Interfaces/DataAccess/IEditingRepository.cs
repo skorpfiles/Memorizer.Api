@@ -7,8 +7,7 @@ namespace SkorpFiles.Memorizer.Api.Models.Interfaces.DataAccess
         Task<PaginatedCollection<Questionnaire>> GetQuestionnairesAsync(Guid userId, GetQuestionnairesRequest request);
         Task<Questionnaire?> GetQuestionnaireAsync(Guid userId, Guid questionnaireId, bool calculateTime, bool includeLabelsList);
         Task<Questionnaire?> GetQuestionnaireAsync(Guid userId, int questionnaireCode, bool calculateTime, bool includeLabelsList);
-        Task<GetQuestionsCountsResult> GetQuestionsCountsAsync(Guid userId, Guid questionnaireId, GetQuestionsCountsRequest request);
-        Task<GetQuestionsCountsResult> GetQuestionsCountsAsync(Guid userId, int questionnaireCode, GetQuestionsCountsRequest request);
+        Task<GetQuestionsCountsResult> GetQuestionsCountsAsync(Guid userId, GetQuestionsCountsRequest request);
         Task<Questionnaire> CreateQuestionnaireAsync(Guid userId, UpdateQuestionnaireRequest request);
         Task<Questionnaire> UpdateQuestionnaireAsync(Guid userId, UpdateQuestionnaireRequest request);
         Task DeleteQuestionnaireAsync(Guid userId, Guid questionnaireId);

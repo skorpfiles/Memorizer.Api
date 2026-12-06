@@ -140,11 +140,62 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Repositories
             return result;
         }
 
-        public async Task<GetQuestionsCountsResult> GetQuestionsCountsAsync(Guid userId, Guid questionnaireId, GetQuestionsCountsRequest request) =>
-            await GetQuestionsCountsAsync(userId, request, questionnaireId, null);
+        public async Task<GetQuestionsCountsResult> GetQuestionsCountsAsync(Guid userId, GetQuestionsCountsRequest request)
+        {
+            ArgumentNullException.ThrowIfNull(request);
 
-        public async Task<GetQuestionsCountsResult> GetQuestionsCountsAsync(Guid userId, int questionnaireCode, GetQuestionsCountsRequest request) =>
-            await GetQuestionsCountsAsync(userId, request, null, questionnaireCode);
+            var normalizedLabels = CheckLabelsFilterRequest(request.Labels);
+            var questionnairesIds = request.QuestionnairesIds?.Distinct().ToList() ?? [];
+
+            if (questionnairesIds.Count == 0)
+                return new GetQuestionsCountsResult();
+
+            // Throws when one of the questionnaires doesn't exist or is a private questionnaire of another user.
+            await CheckQuestionnairesAvailabilityForReadingAsync(userId, questionnairesIds);
+
+            var userIdString = userId.ToAspNetUserIdString();
+
+            var questionsQuery = DbContext.Questions.Where(q =>
+                questionnairesIds.Contains(q.QuestionnaireId) && !q.ObjectIsRemoved);
+
+            // Without labels every question passes. Otherwise a question passes when it carries all the labels
+            // (ShouldBeAllLabelsInQuestion) or at least one of them - the same rule as the training's question
+            // selection in GetQuestionsForTrainingQueryTemplate.sql.
+            if (normalizedLabels.Count > 0)
+            {
+                var requiredLabelsCount = request.ShouldBeAllLabelsInQuestion ? normalizedLabels.Count : 1;
+                questionsQuery = questionsQuery.Where(q => q.LabelsForQuestion
+                    .Where(ql => normalizedLabels.Contains(ql.NormalizedLabel!.NormalizedLabelName))
+                    .Select(ql => ql.NormalizedLabelId)
+                    .Distinct()
+                    .Count() >= requiredLabelsCount);
+            }
+
+            // At most one row per requested questionnaire, summed up below. A questionnaire has no row when none
+            // of its questions passes the filter.
+            var countsByQuestionnaire =
+                await (from question in questionsQuery
+                       from questionUser in DbContext.QuestionsUsers.Where(qu => qu.QuestionId == question.QuestionId && qu.UserId == userIdString).DefaultIfEmpty()
+                       group new { question, questionUser } by question.QuestionnaireId into questionsGroup
+                       select new
+                       {
+                           QuestionsTotalCount = questionsGroup.Count(),
+                           QuestionsNewCount = questionsGroup.Count(q => q.questionUser == null || q.questionUser.QuestionUserIsNew),
+                           QuestionsRecheckCount = questionsGroup.Count(q => q.questionUser != null && q.questionUser.QuestionUserPenaltyPoints > 0),
+                           TotalTrainingTimeSeconds = questionsGroup.Sum(q => (long)q.question.QuestionEstimatedTrainingTimeSeconds)
+                       }).ToListAsync();
+
+            return new GetQuestionsCountsResult
+            {
+                CountsOfQuestions = new QuestionsCounts
+                {
+                    Total = countsByQuestionnaire.Sum(c => c.QuestionsTotalCount),
+                    New = countsByQuestionnaire.Sum(c => c.QuestionsNewCount),
+                    Rechecked = countsByQuestionnaire.Sum(c => c.QuestionsRecheckCount)
+                },
+                TotalTrainingTimeSeconds = countsByQuestionnaire.Sum(c => c.TotalTrainingTimeSeconds)
+            };
+        }
 
         public async Task<Api.Models.PaginatedCollection<Api.Models.ExistingQuestion>> GetQuestionsAsync(Guid userId, GetQuestionsRequest request)
         {
@@ -954,58 +1005,6 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Repositories
                 throw new ObjectNotFoundException("Questionnaire with such ID or code is not found.");
         }
 
-        private async Task<GetQuestionsCountsResult> GetQuestionsCountsAsync(Guid userId, GetQuestionsCountsRequest request, Guid? questionnaireId = null, int? questionnaireCode = null)
-        {
-            ArgumentNullException.ThrowIfNull(request);
-
-            var normalizedLabels = CheckLabelsFilterRequest(request.Labels);
-
-            // Throws when the questionnaire doesn't exist or is a private questionnaire of another user.
-            var questionnaireResult = await GetSpecialQuestionnaireInfoAsync(userId, questionnaireId, questionnaireCode);
-
-            var userIdString = userId.ToAspNetUserIdString();
-
-            var questionsQuery = DbContext.Questions.Where(q =>
-                q.QuestionnaireId == questionnaireResult.QuestionnaireId && !q.ObjectIsRemoved);
-
-            // Without labels every question passes. Otherwise a question passes when it carries all the labels
-            // (ShouldBeAllLabelsInQuestion) or at least one of them - the same rule as the training's question
-            // selection in GetQuestionsForTrainingQueryTemplate.sql.
-            if (normalizedLabels.Count > 0)
-            {
-                var requiredLabelsCount = request.ShouldBeAllLabelsInQuestion ? normalizedLabels.Count : 1;
-                questionsQuery = questionsQuery.Where(q => q.LabelsForQuestion
-                    .Where(ql => normalizedLabels.Contains(ql.NormalizedLabel!.NormalizedLabelName))
-                    .Select(ql => ql.NormalizedLabelId)
-                    .Distinct()
-                    .Count() >= requiredLabelsCount);
-            }
-
-            var countsResult =
-                await (from question in questionsQuery
-                       from questionUser in DbContext.QuestionsUsers.Where(qu => qu.QuestionId == question.QuestionId && qu.UserId == userIdString).DefaultIfEmpty()
-                       group new { question, questionUser } by question.QuestionnaireId into questionsGroup
-                       select new
-                       {
-                           QuestionsTotalCount = questionsGroup.Count(),
-                           QuestionsNewCount = questionsGroup.Count(q => q.questionUser == null || q.questionUser.QuestionUserIsNew),
-                           QuestionsRecheckCount = questionsGroup.Count(q => q.questionUser != null && q.questionUser.QuestionUserPenaltyPoints > 0),
-                           TotalTrainingTimeSeconds = questionsGroup.Sum(q => (long)q.question.QuestionEstimatedTrainingTimeSeconds)
-                       }).SingleOrDefaultAsync();
-
-            // There is no group at all when no question passes the filter.
-            return new GetQuestionsCountsResult
-            {
-                CountsOfQuestions = new QuestionsCounts
-                {
-                    Total = countsResult?.QuestionsTotalCount ?? 0,
-                    New = countsResult?.QuestionsNewCount ?? 0,
-                    Rechecked = countsResult?.QuestionsRecheckCount ?? 0
-                },
-                TotalTrainingTimeSeconds = countsResult?.TotalTrainingTimeSeconds ?? 0
-            };
-        }
-
         private async Task DeleteQuestionnaireAsync(Guid userId, Guid? questionnaireId = null, int? questionnaireCode = null)
         {
             CheckIdAndCodeDefinitionRule(questionnaireId, questionnaireCode,
@@ -1066,6 +1065,33 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Repositories
                         throw new ObjectNotFoundException($"The questionnaire '{questionnaireIdFromRequest}' is not found.");
                     }
                 }
+            }
+        }
+
+        /// <summary>
+        /// Checks that the user can read every one of the questionnaires: each exists, isn't removed, and is
+        /// either public or owned by the user.
+        /// </summary>
+        /// <exception cref="ObjectNotFoundException">One of the questionnaires doesn't exist or is removed.</exception>
+        /// <exception cref="AccessDeniedForUserException">One of the questionnaires is a private questionnaire of another user.</exception>
+        private async Task CheckQuestionnairesAvailabilityForReadingAsync(Guid userId, List<Guid> questionnairesIds)
+        {
+            var questionnairesFromDb = await (
+                from questionnaire in DbContext.Questionnaires
+                where questionnairesIds.Contains(questionnaire.QuestionnaireId) && !questionnaire.ObjectIsRemoved
+                select new
+                {
+                    questionnaire.QuestionnaireId,
+                    questionnaire.OwnerId,
+                    questionnaire.QuestionnaireAvailability
+                }).ToDictionaryAsync(q => q.QuestionnaireId);
+
+            foreach (var questionnaireId in questionnairesIds)
+            {
+                if (!questionnairesFromDb.TryGetValue(questionnaireId, out var questionnaire))
+                    throw new ObjectNotFoundException($"The questionnaire '{questionnaireId}' is not found.");
+
+                Utils.CheckQuestionnaireAvailabilityForUser(userId, Guid.Parse(questionnaire.OwnerId), questionnaire.QuestionnaireAvailability);
             }
         }
 

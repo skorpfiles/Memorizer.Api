@@ -29,14 +29,9 @@ namespace SkorpFiles.Memorizer.Api.BusinessLogic
             return await _editingRepository.GetQuestionnaireAsync(userId, questionnaireCode, calculateTime, includeLabelsList);
         }
 
-        public async Task<GetQuestionsCountsResult> GetQuestionsCountsAsync(Guid userId, Guid questionnaireId, GetQuestionsCountsRequest request)
+        public async Task<GetQuestionsCountsResult> GetQuestionsCountsAsync(Guid userId, GetQuestionsCountsRequest request)
         {
-            return await _editingRepository.GetQuestionsCountsAsync(userId, questionnaireId, request);
-        }
-
-        public async Task<GetQuestionsCountsResult> GetQuestionsCountsAsync(Guid userId, int questionnaireCode, GetQuestionsCountsRequest request)
-        {
-            return await _editingRepository.GetQuestionsCountsAsync(userId, questionnaireCode, request);
+            return await _editingRepository.GetQuestionsCountsAsync(userId, request);
         }
 
         public async Task<PaginatedCollection<Questionnaire>> GetQuestionnairesAsync(Guid userId, GetQuestionnairesRequest request)
