@@ -158,17 +158,26 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Repositories
             var questionsQuery = DbContext.Questions.Where(q =>
                 questionnairesIds.Contains(q.QuestionnaireId) && !q.ObjectIsRemoved);
 
-            // Without labels every question passes. Otherwise a question passes when it carries all the labels
-            // (ShouldBeAllLabelsInQuestion) or at least one of them - the same rule as the training's question
+            // Without labels every question passes. Otherwise a question matches the labels when it carries all of
+            // them (ShouldBeAllLabelsInQuestion) or at least one of them, and passes when it matches
+            // (or, with LabelsShouldBeAbsent, when it doesn't) - the same rule as the training's question
             // selection in GetQuestionsForTrainingQueryTemplate.sql.
             if (normalizedLabels.Count > 0)
             {
                 var requiredLabelsCount = request.ShouldBeAllLabelsInQuestion ? normalizedLabels.Count : 1;
-                questionsQuery = questionsQuery.Where(q => q.LabelsForQuestion
-                    .Where(ql => normalizedLabels.Contains(ql.NormalizedLabel!.NormalizedLabelName))
-                    .Select(ql => ql.NormalizedLabelId)
-                    .Distinct()
-                    .Count() >= requiredLabelsCount);
+
+                if (request.LabelsShouldBeAbsent)
+                    questionsQuery = questionsQuery.Where(q => q.LabelsForQuestion
+                        .Where(ql => normalizedLabels.Contains(ql.NormalizedLabel!.NormalizedLabelName))
+                        .Select(ql => ql.NormalizedLabelId)
+                        .Distinct()
+                        .Count() < requiredLabelsCount);
+                else
+                    questionsQuery = questionsQuery.Where(q => q.LabelsForQuestion
+                        .Where(ql => normalizedLabels.Contains(ql.NormalizedLabel!.NormalizedLabelName))
+                        .Select(ql => ql.NormalizedLabelId)
+                        .Distinct()
+                        .Count() >= requiredLabelsCount);
             }
 
             // At most one row per requested questionnaire, summed up below. A questionnaire has no row when none
@@ -740,6 +749,7 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Repositories
                 TrainingNewQuestionsFraction = request.NewQuestionsFraction.Value,
                 TrainingPenaltyQuestionsFraction = request.PenaltyQuestionsFraction.Value,
                 TrainingShouldBeAllLabelsInQuestion = request.ShouldBeAllLabelsInQuestion ?? false,
+                TrainingLabelsShouldBeAbsent = request.LabelsShouldBeAbsent ?? false,
                 OwnerId = userId.ToAspNetUserIdString()!,
                 ObjectCreationTimeUtc = DateTime.UtcNow,
             };
@@ -870,6 +880,12 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Repositories
             if (request.ShouldBeAllLabelsInQuestion != null)
             {
                 trainingResult.TrainingShouldBeAllLabelsInQuestion = request.ShouldBeAllLabelsInQuestion.Value;
+                changed = true;
+            }
+
+            if (request.LabelsShouldBeAbsent != null)
+            {
+                trainingResult.TrainingLabelsShouldBeAbsent = request.LabelsShouldBeAbsent.Value;
                 changed = true;
             }
 

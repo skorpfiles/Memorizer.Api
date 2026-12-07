@@ -70,7 +70,7 @@ namespace SkorpFiles.Memorizer.Api.BusinessLogic.Tests
         {
             //Arrange
             var trainingRepositoryMock = new Mock<ITrainingRepository>();
-            trainingRepositoryMock.Setup(x => x.GetQuestionsForTrainingAsync(userId, questionnairesIds, It.IsAny<IEnumerable<string>?>(), It.IsAny<bool>())).ReturnsAsync(new List<GetQuestionsForTrainingResult>());
+            trainingRepositoryMock.Setup(x => x.GetQuestionsForTrainingAsync(userId, questionnairesIds, It.IsAny<IEnumerable<string>?>(), It.IsAny<bool>(), It.IsAny<bool>())).ReturnsAsync(new List<GetQuestionsForTrainingResult>());
 
             var trainingLogic = new TrainingLogic(trainingRepositoryMock.Object, Mapper);
 
@@ -88,9 +88,11 @@ namespace SkorpFiles.Memorizer.Api.BusinessLogic.Tests
         }
 
         [TestMethod]
-        [DataRow(true)]
-        [DataRow(false)]
-        public async Task SelectQuestionsForTrainingAsync_LabelsInOptions_PassesThemToRepository(bool shouldBeAllLabelsInQuestion)
+        [DataRow(true, false)]
+        [DataRow(false, false)]
+        [DataRow(true, true)]
+        [DataRow(false, true)]
+        public async Task SelectQuestionsForTrainingAsync_LabelsInOptions_PassesThemToRepository(bool shouldBeAllLabelsInQuestion, bool labelsShouldBeAbsent)
         {
             //Arrange
             var userId = Guid.NewGuid();
@@ -98,7 +100,7 @@ namespace SkorpFiles.Memorizer.Api.BusinessLogic.Tests
             var labels = new List<string> { "Composer", "Musical Form" };
 
             var trainingRepositoryMock = new Mock<ITrainingRepository>();
-            trainingRepositoryMock.Setup(x => x.GetQuestionsForTrainingAsync(It.IsAny<Guid>(), It.IsAny<IEnumerable<Guid>>(), It.IsAny<IEnumerable<string>?>(), It.IsAny<bool>()))
+            trainingRepositoryMock.Setup(x => x.GetQuestionsForTrainingAsync(It.IsAny<Guid>(), It.IsAny<IEnumerable<Guid>>(), It.IsAny<IEnumerable<string>?>(), It.IsAny<bool>(), It.IsAny<bool>()))
                 .ReturnsAsync(new List<GetQuestionsForTrainingResult>());
 
             var trainingLogic = new TrainingLogic(trainingRepositoryMock.Object, Mapper);
@@ -109,11 +111,13 @@ namespace SkorpFiles.Memorizer.Api.BusinessLogic.Tests
                 LengthType = TrainingLengthType.QuestionsCount,
                 LengthValue = 10,
                 Labels = labels,
-                ShouldBeAllLabelsInQuestion = shouldBeAllLabelsInQuestion
+                ShouldBeAllLabelsInQuestion = shouldBeAllLabelsInQuestion,
+                LabelsShouldBeAbsent = labelsShouldBeAbsent
             }).ConfigureAwait(false);
 
             //Assert
-            trainingRepositoryMock.Verify(x => x.GetQuestionsForTrainingAsync(userId, questionnairesIds, labels, shouldBeAllLabelsInQuestion), Times.Once);
+            trainingRepositoryMock.Verify(x => x.GetQuestionsForTrainingAsync(userId, questionnairesIds, labels,
+                shouldBeAllLabelsInQuestion, labelsShouldBeAbsent), Times.Once);
         }
 
         [TestMethod]
@@ -122,7 +126,7 @@ namespace SkorpFiles.Memorizer.Api.BusinessLogic.Tests
         {
             //Arrange
             var trainingRepositoryMock = new Mock<ITrainingRepository>();
-            trainingRepositoryMock.Setup(x => x.GetQuestionsForTrainingAsync(userId, questionnairesIds, It.IsAny<IEnumerable<string>?>(), It.IsAny<bool>())).ReturnsAsync(allQuestions);
+            trainingRepositoryMock.Setup(x => x.GetQuestionsForTrainingAsync(userId, questionnairesIds, It.IsAny<IEnumerable<string>?>(), It.IsAny<bool>(), It.IsAny<bool>())).ReturnsAsync(allQuestions);
 
             var trainingLogic = new TrainingLogic(trainingRepositoryMock.Object, Mapper);
 
@@ -147,7 +151,7 @@ namespace SkorpFiles.Memorizer.Api.BusinessLogic.Tests
         {
             //Arrange
             var trainingRepositoryMock = new Mock<ITrainingRepository>();
-            trainingRepositoryMock.Setup(x => x.GetQuestionsForTrainingAsync(userId, questionnairesIds, It.IsAny<IEnumerable<string>?>(), It.IsAny<bool>())).ReturnsAsync(allQuestions);
+            trainingRepositoryMock.Setup(x => x.GetQuestionsForTrainingAsync(userId, questionnairesIds, It.IsAny<IEnumerable<string>?>(), It.IsAny<bool>(), It.IsAny<bool>())).ReturnsAsync(allQuestions);
 
             var trainingLogic = new TrainingLogic(trainingRepositoryMock.Object, Mapper);
 
@@ -194,7 +198,7 @@ namespace SkorpFiles.Memorizer.Api.BusinessLogic.Tests
         {
             //Arrange
             var trainingRepositoryMock = new Mock<ITrainingRepository>();
-            trainingRepositoryMock.Setup(x => x.GetQuestionsForTrainingAsync(userId, questionnairesIds, It.IsAny<IEnumerable<string>?>(), It.IsAny<bool>())).ReturnsAsync(allQuestions);
+            trainingRepositoryMock.Setup(x => x.GetQuestionsForTrainingAsync(userId, questionnairesIds, It.IsAny<IEnumerable<string>?>(), It.IsAny<bool>(), It.IsAny<bool>())).ReturnsAsync(allQuestions);
 
             var trainingLogic = new TrainingLogic(trainingRepositoryMock.Object, Mapper);
 
@@ -266,7 +270,7 @@ namespace SkorpFiles.Memorizer.Api.BusinessLogic.Tests
         {
             //Arrange
             var trainingRepositoryMock = new Mock<ITrainingRepository>();
-            trainingRepositoryMock.Setup(x => x.GetQuestionsForTrainingAsync(userId, questionnairesIds, It.IsAny<IEnumerable<string>?>(), It.IsAny<bool>())).ReturnsAsync(allQuestions);
+            trainingRepositoryMock.Setup(x => x.GetQuestionsForTrainingAsync(userId, questionnairesIds, It.IsAny<IEnumerable<string>?>(), It.IsAny<bool>(), It.IsAny<bool>())).ReturnsAsync(allQuestions);
 
             var trainingLogic = new TrainingLogic(trainingRepositoryMock.Object, Mapper);
 
@@ -329,7 +333,7 @@ namespace SkorpFiles.Memorizer.Api.BusinessLogic.Tests
         {
             //Arrange
             var trainingRepositoryMock = new Mock<ITrainingRepository>();
-            trainingRepositoryMock.Setup(x => x.GetQuestionsForTrainingAsync(userId, questionnairesIds, It.IsAny<IEnumerable<string>?>(), It.IsAny<bool>())).ReturnsAsync(allQuestions);
+            trainingRepositoryMock.Setup(x => x.GetQuestionsForTrainingAsync(userId, questionnairesIds, It.IsAny<IEnumerable<string>?>(), It.IsAny<bool>(), It.IsAny<bool>())).ReturnsAsync(allQuestions);
 
             var trainingLogic = new TrainingLogic(trainingRepositoryMock.Object, Mapper);
 

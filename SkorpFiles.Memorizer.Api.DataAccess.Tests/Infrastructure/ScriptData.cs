@@ -68,7 +68,7 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Tests.Infrastructure
 
         /// <summary>
         /// Training 7 "alice's training 7 (by time)" — owned by alice, questionnaires 37, 23 and 9,
-        /// labels "Formula" + "Command", OR flag.
+        /// labels "Formula" + "Command", OR flag, the labels should be absent.
         /// </summary>
         public static Guid AliceSecondTraining => TrainingId(7);
 

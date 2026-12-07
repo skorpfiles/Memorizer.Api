@@ -36,6 +36,13 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Models
         /// </summary>
         public bool TrainingShouldBeAllLabelsInQuestion { get; set; }
 
+        /// <summary>
+        /// If true, the training labels exclude questions instead of selecting them: questions containing
+        /// ANY of the labels (or ALL of them, when <see cref="TrainingShouldBeAllLabelsInQuestion"/> is true)
+        /// are left out of the training.
+        /// </summary>
+        public bool TrainingLabelsShouldBeAbsent { get; set; }
+
         [ForeignKey(nameof(OwnerId))]
         public ApplicationUser? Owner { get; set; }
 

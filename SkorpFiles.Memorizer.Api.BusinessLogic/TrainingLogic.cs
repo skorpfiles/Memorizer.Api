@@ -25,7 +25,7 @@ namespace SkorpFiles.Memorizer.Api.BusinessLogic
                 throw new IncorrectTrainingOptionsException(Constants.NonPositiveLengthValueMessage);
 
             var allQuestions = (await trainingRepository.GetQuestionsForTrainingAsync(userId, questionnairesIds,
-                options.Labels, options.ShouldBeAllLabelsInQuestion)).ToList();
+                options.Labels, options.ShouldBeAllLabelsInQuestion, options.LabelsShouldBeAbsent)).ToList();
             var questionsList = InitializeStrategy(options.MakingTrainingListStrategy, allQuestions).MakeQuestionsListForTraining(options, mapper);
 
             foreach(var question in questionsList)

@@ -20,7 +20,7 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Repositories
     public class TrainingRepository(ApplicationDbContext dbContext, IMapper mapper) : RepositoryBase(dbContext), ITrainingRepository
     {
         public async Task<IEnumerable<GetQuestionsForTrainingResult>> GetQuestionsForTrainingAsync(Guid userId, IEnumerable<Guid> questionnairesIds,
-            IEnumerable<string>? labels, bool shouldBeAllLabelsInQuestion)
+            IEnumerable<string>? labels, bool shouldBeAllLabelsInQuestion, bool labelsShouldBeAbsent)
         {
             if (userId == Guid.Empty)
                 throw new ArgumentException("UserId must not be empty.");
@@ -55,6 +55,7 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Repositories
             parameters.Add(new SqlParameter("@ownerId", userIdString));
             parameters.Add(new SqlParameter("@labelsCount", SqlDbType.Int) { Value = normalizedLabels.Count });
             parameters.Add(new SqlParameter("@shouldBeAllLabelsInQuestion", SqlDbType.Bit) { Value = shouldBeAllLabelsInQuestion });
+            parameters.Add(new SqlParameter("@labelsShouldBeAbsent", SqlDbType.Bit) { Value = labelsShouldBeAbsent });
 
             var results = await DbContext.Set<GetQuestionsForTrainingResult>()
                 .FromSqlRaw(sql, parameters.ToArray())
