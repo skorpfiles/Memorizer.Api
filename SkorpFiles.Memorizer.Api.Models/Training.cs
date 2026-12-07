@@ -29,5 +29,12 @@ namespace SkorpFiles.Memorizer.Api.Models
         /// if false, questions containing ANY of the training labels are selected (OR).
         /// </summary>
         public bool ShouldBeAllLabelsInQuestion { get; set; }
+
+        /// <summary>
+        /// If true, the training labels exclude questions instead of selecting them: questions containing
+        /// ANY of the labels (or ALL of them, when <see cref="ShouldBeAllLabelsInQuestion"/> is true)
+        /// are left out of the training.
+        /// </summary>
+        public bool LabelsShouldBeAbsent { get; set; }
     }
 }

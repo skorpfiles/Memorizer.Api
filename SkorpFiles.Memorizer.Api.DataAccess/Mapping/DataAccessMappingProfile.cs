@@ -84,6 +84,7 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Mapping
                 .ForMember(dest => dest.TrainingNewQuestionsFraction, opts => opts.MapFrom(src => src.NewQuestionsFraction))
                 .ForMember(dest => dest.TrainingPenaltyQuestionsFraction, opts => opts.MapFrom(src => src.PenaltyQuestionsFraction))
                 .ForMember(dest => dest.TrainingShouldBeAllLabelsInQuestion, opts => opts.MapFrom(src => src.ShouldBeAllLabelsInQuestion))
+                .ForMember(dest => dest.TrainingLabelsShouldBeAbsent, opts => opts.MapFrom(src => src.LabelsShouldBeAbsent))
                 .ForMember(dest => dest.LabelsForTraining, opts => opts.Ignore())
                 .ForMember(dest => dest.ObjectCreationTimeUtc, opts => opts.MapFrom(src => src.CreationTimeUtc))
                 .ForMember(dest => dest.ObjectIsRemoved, opts => opts.MapFrom(src => src.IsRemoved))
@@ -104,6 +105,7 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Mapping
                 })
                 .ForMember(dest => dest.Labels, opts => opts.MapFrom(src => src.LabelsForTraining.Select(l => l.TrainingLabelName).OrderBy(n => n)))
                 .ForMember(dest => dest.ShouldBeAllLabelsInQuestion, opts => opts.MapFrom(src => src.TrainingShouldBeAllLabelsInQuestion))
+                .ForMember(dest => dest.LabelsShouldBeAbsent, opts => opts.MapFrom(src => src.TrainingLabelsShouldBeAbsent))
                 .ForMember(dest => dest.CreationTimeUtc, opts => opts.MapFrom(src => src.ObjectCreationTimeUtc))
                 .ForMember(dest => dest.IsRemoved, opts => opts.MapFrom(src => src.ObjectIsRemoved))
                 .ForMember(dest => dest.RemovalTimeUtc, opts => opts.MapFrom(src => src.ObjectRemovalTimeUtc));

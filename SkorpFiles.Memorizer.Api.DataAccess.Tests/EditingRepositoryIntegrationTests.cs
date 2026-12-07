@@ -307,6 +307,92 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Tests
         }
 
         [TestMethod]
+        [DataRow(true)]
+        [DataRow(false)]
+        public async Task GetQuestionsCountsAsync_LabelsAbsentWithoutLabels_CountsAllNonRemovedQuestions(bool shouldBeAllLabelsInQuestion)
+        {
+            var userId = ScriptData.Carol;
+
+            var withNull = await CountQuestionsOfQuestionnaireAsync(userId, ScriptData.AlicePublicQuestionnaire,
+                labels: null, shouldBeAllLabelsInQuestion, labelsShouldBeAbsent: true);
+            var withEmpty = await CountQuestionsOfQuestionnaireAsync(userId, ScriptData.AlicePublicQuestionnaire,
+                labels: [], shouldBeAllLabelsInQuestion, labelsShouldBeAbsent: true);
+
+            var expected = await ExpectedQuestionsCountsAsync(userId, 2, NonRemovedCodes);
+            withNull.Should().BeEquivalentTo(expected);
+            withEmpty.Should().BeEquivalentTo(expected);
+        }
+
+        [TestMethod]
+        public async Task GetQuestionsCountsAsync_LabelsAbsentAllLabels_LeavesOutOnlyQuestionsWithEveryLabel()
+        {
+            // Only code 26 carries both labels; the questions with just one of them are still counted.
+            var userId = ScriptData.Carol;
+            var expected = await ExpectedQuestionsCountsAsync(userId, 2, [.. NonRemovedCodes.Except([26])]);
+
+            var result = await CountQuestionsOfQuestionnaireAsync(userId, ScriptData.AlicePublicQuestionnaire,
+                ["Conjugation", "Grammar"], shouldBeAllLabelsInQuestion: true, labelsShouldBeAbsent: true);
+
+            result.Should().BeEquivalentTo(expected);
+            result.CountsOfQuestions.Total.Should().Be(47);
+        }
+
+        [TestMethod]
+        public async Task GetQuestionsCountsAsync_LabelsAbsentAnyLabel_LeavesOutQuestionsWithAtLeastOneLabel()
+        {
+            var userId = ScriptData.Carol;
+            var expected = await ExpectedQuestionsCountsAsync(userId, 2,
+                [.. NonRemovedCodes.Except(ConjugationCodes.Union(GrammarCodes))]);
+
+            var result = await CountQuestionsOfQuestionnaireAsync(userId, ScriptData.AlicePublicQuestionnaire,
+                ["Conjugation", "Grammar"], shouldBeAllLabelsInQuestion: false, labelsShouldBeAbsent: true);
+
+            result.Should().BeEquivalentTo(expected);
+            result.CountsOfQuestions.Total.Should().Be(35);
+        }
+
+        [TestMethod]
+        public async Task GetQuestionsCountsAsync_LabelsAbsentWithUnknownLabel_NoQuestionHasAllButOthersStillLeftOut()
+        {
+            var userId = ScriptData.Alice;
+            List<string> labels = ["  grammar ", "No such label"];
+
+            var all = await CountQuestionsOfQuestionnaireAsync(userId, ScriptData.AlicePublicQuestionnaire, labels,
+                shouldBeAllLabelsInQuestion: true, labelsShouldBeAbsent: true);
+            var any = await CountQuestionsOfQuestionnaireAsync(userId, ScriptData.AlicePublicQuestionnaire, labels,
+                shouldBeAllLabelsInQuestion: false, labelsShouldBeAbsent: true);
+
+            all.Should().BeEquivalentTo(await ExpectedQuestionsCountsAsync(userId, 2, NonRemovedCodes));
+            any.Should().BeEquivalentTo(await ExpectedQuestionsCountsAsync(userId, 2, [.. NonRemovedCodes.Except(GrammarCodes)]));
+        }
+
+        [TestMethod]
+        public async Task GetQuestionsCountsAsync_LabelsAbsentSeveralQuestionnaires_SumsQuestionsWithoutLabelsOfAll()
+        {
+            // "Grammar" is on questionnaires 2 and 4 but not on alice's private questionnaire 1, all of whose
+            // non-removed questions are counted.
+            var userId = ScriptData.Alice;
+            var expected = await ExpectedQuestionsCountsOfQuestionsAsync(userId,
+            [
+                .. QuestionsIds(1, NonRemovedCodes),
+                .. QuestionsIds(2, NonRemovedCodes.Except(GrammarCodes)),
+                .. QuestionsIds(4, NonRemovedCodes.Except(GermanGrammarCodes))
+            ]);
+            var repository = CreateRepository();
+
+            var result = await repository.GetQuestionsCountsAsync(userId, new GetQuestionsCountsRequest
+            {
+                QuestionnairesIds = [ScriptData.QuestionnaireId(4), ScriptData.AlicePublicQuestionnaire, ScriptData.AlicePrivateQuestionnaire],
+                Labels = ["Grammar"],
+                ShouldBeAllLabelsInQuestion = false,
+                LabelsShouldBeAbsent = true
+            });
+
+            result.Should().BeEquivalentTo(expected);
+            result.CountsOfQuestions.Total.Should().Be(3 * NonRemovedCodes.Length - 18);
+        }
+
+        [TestMethod]
         public async Task GetQuestionsCountsAsync_SeveralQuestionnairesNoLabels_SumsWhatGetQuestionnaireReports()
         {
             // carol has statuses on questionnaire 2, so the new and rechecked counts differ between the two.
@@ -444,13 +530,14 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Tests
         /// Calls GetQuestionsCountsAsync for a single questionnaire.
         /// </summary>
         private async Task<GetQuestionsCountsResult> CountQuestionsOfQuestionnaireAsync(Guid userId, Guid questionnaireId,
-            List<string>? labels = null, bool shouldBeAllLabelsInQuestion = false)
+            List<string>? labels = null, bool shouldBeAllLabelsInQuestion = false, bool labelsShouldBeAbsent = false)
         {
             return await CreateRepository().GetQuestionsCountsAsync(userId, new GetQuestionsCountsRequest
             {
                 QuestionnairesIds = [questionnaireId],
                 Labels = labels,
-                ShouldBeAllLabelsInQuestion = shouldBeAllLabelsInQuestion
+                ShouldBeAllLabelsInQuestion = shouldBeAllLabelsInQuestion,
+                LabelsShouldBeAbsent = labelsShouldBeAbsent
             });
         }
 
@@ -882,6 +969,19 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Tests
             result.Questionnaires.Should().HaveCount(expectedQuestionnaireCount);
             result.Labels.Should().BeEquivalentTo("Composer", "Musical Form");
             result.ShouldBeAllLabelsInQuestion.Should().BeTrue();
+            result.LabelsShouldBeAbsent.Should().BeFalse();
+        }
+
+        [TestMethod]
+        public async Task GetTrainingAsync_LabelsShouldBeAbsent_ReturnsFlag()
+        {
+            var repository = CreateRepository();
+
+            var result = await repository.GetTrainingAsync(ScriptData.Alice, ScriptData.AliceSecondTraining, calculateTime: true);
+
+            result.Labels.Should().BeEquivalentTo("Formula", "Command");
+            result.ShouldBeAllLabelsInQuestion.Should().BeFalse();
+            result.LabelsShouldBeAbsent.Should().BeTrue();
         }
 
         [TestMethod]
@@ -918,11 +1018,13 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Tests
             result.Id.Should().NotBeNull();
             result.Labels.Should().BeEmpty();
             result.ShouldBeAllLabelsInQuestion.Should().BeFalse();
+            result.LabelsShouldBeAbsent.Should().BeFalse();
 
             var saved = await FreshContext().Trainings.SingleAsync(t => t.TrainingId == result.Id!.Value);
             saved.OwnerId.Should().Be(userId.ToAspNetUserIdString());
             saved.TrainingQuestionsCount.Should().Be(10);
             saved.TrainingShouldBeAllLabelsInQuestion.Should().BeFalse();
+            saved.TrainingLabelsShouldBeAbsent.Should().BeFalse();
 
             var link = await FreshContext().TrainingsQuestionnaires
                 .SingleOrDefaultAsync(tq => tq.TrainingId == result.Id!.Value && tq.QuestionnaireId == ScriptData.AlicePublicQuestionnaire);
@@ -948,14 +1050,16 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Tests
 
             result.Name.Should().Be("Renamed training");
 
-            // Labels and the flag are not in the request, so they stay as they were.
+            // Labels and the flags are not in the request, so they stay as they were.
             result.Labels.Should().BeEquivalentTo("Composer", "Musical Form");
             result.ShouldBeAllLabelsInQuestion.Should().BeTrue();
+            result.LabelsShouldBeAbsent.Should().BeFalse();
 
             var saved = await FreshContext().Trainings.SingleAsync(t => t.TrainingId == trainingId);
             saved.TrainingName.Should().Be("Renamed training");
             saved.TrainingTimeMinutes.Should().Be(123);
             saved.TrainingShouldBeAllLabelsInQuestion.Should().BeTrue();
+            saved.TrainingLabelsShouldBeAbsent.Should().BeFalse();
             (await FreshContext().TrainingsLabels.CountAsync(tl => tl.TrainingId == trainingId)).Should().Be(2);
         }
 
@@ -986,10 +1090,20 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Tests
             var aliceTraining = aliceResult.Items.Single(t => t.Id == ScriptData.AliceTraining);
             aliceTraining.Labels.Should().BeEquivalentTo("Composer", "Musical Form");
             aliceTraining.ShouldBeAllLabelsInQuestion.Should().BeTrue();
+            aliceTraining.LabelsShouldBeAbsent.Should().BeFalse();
 
             var aliceSecondTraining = aliceResult.Items.Single(t => t.Id == ScriptData.AliceSecondTraining);
             aliceSecondTraining.Labels.Should().BeEquivalentTo("Formula", "Command");
             aliceSecondTraining.ShouldBeAllLabelsInQuestion.Should().BeFalse();
+            aliceSecondTraining.LabelsShouldBeAbsent.Should().BeTrue();
+
+            // Erin's training 11 has both flags set; her training 5 has no labels.
+            var erinResult = await repository.GetTrainingsForUserAsync(ScriptData.Erin, new GetCollectionRequest());
+
+            var erinTraining = erinResult.Items.Single(t => t.Id == ScriptData.TrainingId(11));
+            erinTraining.Labels.Should().BeEquivalentTo("Reference", "Command");
+            erinTraining.ShouldBeAllLabelsInQuestion.Should().BeTrue();
+            erinTraining.LabelsShouldBeAbsent.Should().BeTrue();
 
             // Frank's trainings 6 and 12 have no labels.
             var frankResult = await repository.GetTrainingsForUserAsync(ScriptData.Frank, new GetCollectionRequest());
@@ -999,6 +1113,7 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Tests
             {
                 t.Labels.Should().BeEmpty();
                 t.ShouldBeAllLabelsInQuestion.Should().BeFalse();
+                t.LabelsShouldBeAbsent.Should().BeFalse();
             });
         }
 
@@ -1054,6 +1169,25 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Tests
                 .Which.Message.Should().Contain($"'{incorrectLabel}'").And.NotContain("'Vocabulary'");
 
             (await FreshContext().Trainings.CountAsync(t => t.OwnerId == userIdString)).Should().Be(trainingsCountBefore);
+        }
+
+        [TestMethod]
+        public async Task CreateTrainingAsync_LabelsShouldBeAbsent_SavesFlag()
+        {
+            var request = CreateTrainingRequest([ScriptData.AlicePublicQuestionnaire], ["Grammar"]);
+            request.LabelsShouldBeAbsent = true;
+
+            var repository = CreateRepository();
+
+            var result = await repository.CreateTrainingAsync(ScriptData.Alice, request);
+
+            result.Labels.Should().BeEquivalentTo("Grammar");
+            result.ShouldBeAllLabelsInQuestion.Should().BeFalse();
+            result.LabelsShouldBeAbsent.Should().BeTrue();
+
+            var saved = await FreshContext().Trainings.SingleAsync(t => t.TrainingId == result.Id!.Value);
+            saved.TrainingShouldBeAllLabelsInQuestion.Should().BeFalse();
+            saved.TrainingLabelsShouldBeAbsent.Should().BeTrue();
         }
 
         [TestMethod]
@@ -1218,6 +1352,67 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Tests
             result.ShouldBeAllLabelsInQuestion.Should().BeTrue();
 
             (await FreshContext().TrainingsLabels.AnyAsync(tl => tl.TrainingId == trainingId)).Should().BeFalse();
+        }
+
+        [TestMethod]
+        [DataRow(1, true, DisplayName = "Training 1: labels should be present -> absent")]
+        [DataRow(7, false, DisplayName = "Training 7: labels should be absent -> present")]
+        public async Task UpdateTrainingAsync_LabelsShouldBeAbsent_ChangesOnlyTheFlag(int trainingNumber, bool labelsShouldBeAbsent)
+        {
+            var trainingId = ScriptData.TrainingId(trainingNumber);
+            var before = await DbContext.Trainings
+                .Include(t => t.LabelsForTraining)
+                .AsNoTracking()
+                .SingleAsync(t => t.TrainingId == trainingId);
+            before.TrainingLabelsShouldBeAbsent.Should().Be(!labelsShouldBeAbsent, "the fixture should start from the other value");
+
+            var request = new UpdateTrainingRequest
+            {
+                Id = trainingId,
+                LabelsShouldBeAbsent = labelsShouldBeAbsent
+            };
+
+            var repository = CreateRepository();
+
+            var result = await repository.UpdateTrainingAsync(ScriptData.Alice, request);
+
+            result.LabelsShouldBeAbsent.Should().Be(labelsShouldBeAbsent);
+            result.ShouldBeAllLabelsInQuestion.Should().Be(before.TrainingShouldBeAllLabelsInQuestion);
+            result.Labels.Should().BeEquivalentTo(before.LabelsForTraining.Select(tl => tl.TrainingLabelName));
+
+            var saved = await FreshContext().Trainings
+                .Include(t => t.LabelsForTraining)
+                .SingleAsync(t => t.TrainingId == trainingId);
+            saved.TrainingLabelsShouldBeAbsent.Should().Be(labelsShouldBeAbsent);
+            saved.TrainingShouldBeAllLabelsInQuestion.Should().Be(before.TrainingShouldBeAllLabelsInQuestion);
+            saved.TrainingName.Should().Be(before.TrainingName);
+            saved.LabelsForTraining.Select(tl => tl.TrainingLabelId).Should().BeEquivalentTo(
+                before.LabelsForTraining.Select(tl => tl.TrainingLabelId));
+        }
+
+        [TestMethod]
+        public async Task UpdateTrainingAsync_WithoutLabelsShouldBeAbsent_KeepsIt()
+        {
+            // Training 7 has the flag set.
+            var trainingId = ScriptData.AliceSecondTraining;
+
+            var request = new UpdateTrainingRequest
+            {
+                Id = trainingId,
+                Name = "Renamed training",
+                ShouldBeAllLabelsInQuestion = true
+            };
+
+            var repository = CreateRepository();
+
+            var result = await repository.UpdateTrainingAsync(ScriptData.Alice, request);
+
+            result.LabelsShouldBeAbsent.Should().BeTrue();
+            result.ShouldBeAllLabelsInQuestion.Should().BeTrue();
+
+            var saved = await FreshContext().Trainings.SingleAsync(t => t.TrainingId == trainingId);
+            saved.TrainingLabelsShouldBeAbsent.Should().BeTrue();
+            saved.TrainingShouldBeAllLabelsInQuestion.Should().BeTrue();
         }
 
         private static UpdateTrainingRequest CreateTrainingRequest(List<Guid>? questionnairesIds, List<string>? labels) => new()

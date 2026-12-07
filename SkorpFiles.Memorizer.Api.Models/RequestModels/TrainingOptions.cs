@@ -25,5 +25,11 @@ namespace SkorpFiles.Memorizer.Api.Models.RequestModels
         /// if false, questions containing ANY of the labels are selected (OR).
         /// </summary>
         public bool ShouldBeAllLabelsInQuestion { get; set; }
+
+        /// <summary>
+        /// If true, the labels exclude questions instead of selecting them: questions containing ANY of the labels
+        /// (or ALL of them, when <see cref="ShouldBeAllLabelsInQuestion"/> is true) are left out.
+        /// </summary>
+        public bool LabelsShouldBeAbsent { get; set; }
     }
 }

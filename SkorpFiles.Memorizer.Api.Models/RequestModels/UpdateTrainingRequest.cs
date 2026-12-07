@@ -20,5 +20,6 @@ namespace SkorpFiles.Memorizer.Api.Models.RequestModels
         /// </summary>
         public IEnumerable<string>? Labels { get; set; }
         public bool? ShouldBeAllLabelsInQuestion { get; set; }
+        public bool? LabelsShouldBeAbsent { get; set; }
     }
 }

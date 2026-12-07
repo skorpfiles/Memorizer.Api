@@ -22,5 +22,11 @@ namespace SkorpFiles.Memorizer.Api.Models.RequestModels
         /// False: a question is counted when it carries at least one of them.
         /// </summary>
         public bool ShouldBeAllLabelsInQuestion { get; set; }
+
+        /// <summary>
+        /// True: the labels exclude questions instead of selecting them - the questions matching
+        /// <see cref="Labels"/> by the rule of <see cref="ShouldBeAllLabelsInQuestion"/> are the ones NOT counted.
+        /// </summary>
+        public bool LabelsShouldBeAbsent { get; set; }
     }
 }

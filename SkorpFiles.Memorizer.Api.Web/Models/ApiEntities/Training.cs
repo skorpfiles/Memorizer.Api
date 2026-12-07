@@ -13,5 +13,6 @@
         public List<Questionnaire>? Questionnaires { get; set; }
         public IEnumerable<string> Labels { get; set; } = [];
         public bool ShouldBeAllLabelsInQuestion { get; set; }
+        public bool LabelsShouldBeAbsent { get; set; }
     }
 }

@@ -501,6 +501,9 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(450)");
 
+                    b.Property<bool>("TrainingLabelsShouldBeAbsent")
+                        .HasColumnType("bit");
+
                     b.Property<DateTime>("TrainingLastTimeUtc")
                         .HasColumnType("datetime2")
                         .HasColumnName("TrainingLastTime");

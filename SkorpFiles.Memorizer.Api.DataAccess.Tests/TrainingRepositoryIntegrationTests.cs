@@ -44,7 +44,7 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Tests
             var repository = CreateRepository();
 
             // Act
-            var actualResults = (await repository.GetQuestionsForTrainingAsync(userId, questionnairesIds, null, false)).ToList();
+            var actualResults = (await repository.GetQuestionsForTrainingAsync(userId, questionnairesIds, null, false, false)).ToList();
 
             // Assert
             actualResults.Should().HaveCount(expectedQuestions.Count);
@@ -134,7 +134,7 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Tests
         {
             var repository = CreateRepository();
 
-            var act = async () => await repository.GetQuestionsForTrainingAsync(ScriptData.Alice, new List<Guid>(), null, false);
+            var act = async () => await repository.GetQuestionsForTrainingAsync(ScriptData.Alice, new List<Guid>(), null, false, false);
 
             await act.Should().ThrowAsync<ArgumentException>();
         }
@@ -144,13 +144,16 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Tests
         private static readonly int[] ComposerCodes = [.. Enumerable.Range(1, 8)];
         private static readonly int[] MusicalFormCodes = [1, .. Enumerable.Range(26, 7), 34];
 
+        // Codes 25 and 50 of every questionnaire are removed.
+        private static readonly int[] NonRemovedCodes = [.. Enumerable.Range(1, 50).Except([25, 50])];
+
         [TestMethod]
         public async Task GetQuestionsForTrainingAsync_AllLabelsRequired_ReturnsQuestionsWithEveryLabel()
         {
             var repository = CreateRepository();
 
             var actual = await repository.GetQuestionsForTrainingAsync(ScriptData.Alice, [ScriptData.QuestionnaireId(34)],
-                ["Composer", "Musical Form"], shouldBeAllLabelsInQuestion: true);
+                ["Composer", "Musical Form"], shouldBeAllLabelsInQuestion: true, labelsShouldBeAbsent: false);
 
             actual.Select(r => r.Id).Should().BeEquivalentTo(QuestionIds(34, 1));
         }
@@ -161,24 +164,25 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Tests
             var repository = CreateRepository();
 
             var actual = await repository.GetQuestionsForTrainingAsync(ScriptData.Alice, [ScriptData.QuestionnaireId(34)],
-                ["Composer", "Musical Form"], shouldBeAllLabelsInQuestion: false);
+                ["Composer", "Musical Form"], shouldBeAllLabelsInQuestion: false, labelsShouldBeAbsent: false);
 
             actual.Select(r => r.Id).Should().BeEquivalentTo(QuestionIds(34, [.. ComposerCodes.Union(MusicalFormCodes)]));
         }
 
         [TestMethod]
-        [DataRow(true)]
-        [DataRow(false)]
-        public async Task GetQuestionsForTrainingAsync_NoLabels_ReturnsAllQuestions(bool shouldBeAllLabelsInQuestion)
+        [DataRow(true, false)]
+        [DataRow(false, false)]
+        [DataRow(true, true)]
+        [DataRow(false, true)]
+        public async Task GetQuestionsForTrainingAsync_NoLabels_ReturnsAllQuestions(bool shouldBeAllLabelsInQuestion, bool labelsShouldBeAbsent)
         {
-            // 50 questions minus the removed codes 25 and 50.
-            var expected = QuestionIds(34, [.. Enumerable.Range(1, 50).Except([25, 50])]);
+            var expected = QuestionIds(34, NonRemovedCodes);
             var repository = CreateRepository();
 
             var withNull = await repository.GetQuestionsForTrainingAsync(ScriptData.Alice, [ScriptData.QuestionnaireId(34)],
-                null, shouldBeAllLabelsInQuestion);
+                null, shouldBeAllLabelsInQuestion, labelsShouldBeAbsent);
             var withEmpty = await repository.GetQuestionsForTrainingAsync(ScriptData.Alice, [ScriptData.QuestionnaireId(34)],
-                [], shouldBeAllLabelsInQuestion);
+                [], shouldBeAllLabelsInQuestion, labelsShouldBeAbsent);
 
             withNull.Select(r => r.Id).Should().BeEquivalentTo(expected);
             withEmpty.Select(r => r.Id).Should().BeEquivalentTo(expected);
@@ -194,8 +198,8 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Tests
             List<string> labels = ["  vocabulary ", "gRaMmAr"];
             var repository = CreateRepository();
 
-            var all = await repository.GetQuestionsForTrainingAsync(ScriptData.Alice, questionnairesIds, labels, shouldBeAllLabelsInQuestion: true);
-            var any = await repository.GetQuestionsForTrainingAsync(ScriptData.Alice, questionnairesIds, labels, shouldBeAllLabelsInQuestion: false);
+            var all = await repository.GetQuestionsForTrainingAsync(ScriptData.Alice, questionnairesIds, labels, shouldBeAllLabelsInQuestion: true, labelsShouldBeAbsent: false);
+            var any = await repository.GetQuestionsForTrainingAsync(ScriptData.Alice, questionnairesIds, labels, shouldBeAllLabelsInQuestion: false, labelsShouldBeAbsent: false);
 
             all.Select(r => r.Id).Should().BeEquivalentTo(QuestionIds(4, 1));
             any.Select(r => r.Id).Should().BeEquivalentTo(
@@ -211,7 +215,7 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Tests
             var repository = CreateRepository();
 
             var actual = await repository.GetQuestionsForTrainingAsync(ScriptData.Alice, [ScriptData.QuestionnaireId(34)],
-                ["Composer", "COMPOSER "], shouldBeAllLabelsInQuestion: true);
+                ["Composer", "COMPOSER "], shouldBeAllLabelsInQuestion: true, labelsShouldBeAbsent: false);
 
             actual.Select(r => r.Id).Should().BeEquivalentTo(QuestionIds(34, ComposerCodes));
         }
@@ -222,8 +226,8 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Tests
             List<string> labels = ["Composer", "No such label"];
             var repository = CreateRepository();
 
-            var all = await repository.GetQuestionsForTrainingAsync(ScriptData.Alice, [ScriptData.QuestionnaireId(34)], labels, shouldBeAllLabelsInQuestion: true);
-            var any = await repository.GetQuestionsForTrainingAsync(ScriptData.Alice, [ScriptData.QuestionnaireId(34)], labels, shouldBeAllLabelsInQuestion: false);
+            var all = await repository.GetQuestionsForTrainingAsync(ScriptData.Alice, [ScriptData.QuestionnaireId(34)], labels, shouldBeAllLabelsInQuestion: true, labelsShouldBeAbsent: false);
+            var any = await repository.GetQuestionsForTrainingAsync(ScriptData.Alice, [ScriptData.QuestionnaireId(34)], labels, shouldBeAllLabelsInQuestion: false, labelsShouldBeAbsent: false);
 
             all.Should().BeEmpty();
             any.Select(r => r.Id).Should().BeEquivalentTo(QuestionIds(34, ComposerCodes));
@@ -238,7 +242,7 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Tests
             var repository = CreateRepository();
 
             var actual = await repository.GetQuestionsForTrainingAsync(ScriptData.Alice, [ScriptData.QuestionnaireId(2)],
-                ["Removed Question Only"], shouldBeAllLabelsInQuestion);
+                ["Removed Question Only"], shouldBeAllLabelsInQuestion, labelsShouldBeAbsent: false);
 
             actual.Should().BeEmpty();
         }
@@ -250,9 +254,87 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Tests
             var repository = CreateRepository();
 
             var actual = await repository.GetQuestionsForTrainingAsync(ScriptData.Alice, [ScriptData.QuestionnaireId(1)],
-                ["Vocabulary"], shouldBeAllLabelsInQuestion: false);
+                ["Vocabulary"], shouldBeAllLabelsInQuestion: false, labelsShouldBeAbsent: false);
 
             actual.Select(r => r.Id).Should().BeEquivalentTo(QuestionIds(1, [.. Enumerable.Range(1, 8)]));
+        }
+
+        [TestMethod]
+        public async Task GetQuestionsForTrainingAsync_LabelsAbsentAllLabels_LeavesOutOnlyQuestionsWithEveryLabel()
+        {
+            // Only code 1 carries both "Composer" and "Musical Form"; questions with just one of them stay.
+            var repository = CreateRepository();
+
+            var actual = await repository.GetQuestionsForTrainingAsync(ScriptData.Alice, [ScriptData.QuestionnaireId(34)],
+                ["Composer", "Musical Form"], shouldBeAllLabelsInQuestion: true, labelsShouldBeAbsent: true);
+
+            actual.Select(r => r.Id).Should().BeEquivalentTo(QuestionIds(34, [.. NonRemovedCodes.Except([1])]));
+        }
+
+        [TestMethod]
+        public async Task GetQuestionsForTrainingAsync_LabelsAbsentAnyLabel_LeavesOutQuestionsWithAtLeastOneLabel()
+        {
+            var repository = CreateRepository();
+
+            var actual = await repository.GetQuestionsForTrainingAsync(ScriptData.Alice, [ScriptData.QuestionnaireId(34)],
+                ["Composer", "Musical Form"], shouldBeAllLabelsInQuestion: false, labelsShouldBeAbsent: true);
+
+            actual.Select(r => r.Id).Should().BeEquivalentTo(
+                QuestionIds(34, [.. NonRemovedCodes.Except(ComposerCodes.Union(MusicalFormCodes))]));
+        }
+
+        [TestMethod]
+        public async Task GetQuestionsForTrainingAsync_LabelsAbsentSpelledDifferently_MatchedByNormalizedName()
+        {
+            // The same questionnaires and labels as in GetQuestionsForTrainingAsync_LabelsSpelledDifferently_MatchedByNormalizedName:
+            // what that test returns is exactly what is left out here.
+            List<Guid> questionnairesIds = [ScriptData.QuestionnaireId(1), ScriptData.QuestionnaireId(2), ScriptData.QuestionnaireId(4)];
+            List<string> labels = ["  vocabulary ", "gRaMmAr"];
+            var repository = CreateRepository();
+
+            var all = await repository.GetQuestionsForTrainingAsync(ScriptData.Alice, questionnairesIds, labels,
+                shouldBeAllLabelsInQuestion: true, labelsShouldBeAbsent: true);
+            var any = await repository.GetQuestionsForTrainingAsync(ScriptData.Alice, questionnairesIds, labels,
+                shouldBeAllLabelsInQuestion: false, labelsShouldBeAbsent: true);
+
+            all.Select(r => r.Id).Should().BeEquivalentTo(
+                QuestionIds(1, NonRemovedCodes)
+                .Concat(QuestionIds(2, NonRemovedCodes))
+                .Concat(QuestionIds(4, [.. NonRemovedCodes.Except([1])])));
+            any.Select(r => r.Id).Should().BeEquivalentTo(
+                QuestionIds(1, [.. NonRemovedCodes.Except(Enumerable.Range(1, 8))])
+                .Concat(QuestionIds(2, [.. NonRemovedCodes.Except([.. Enumerable.Range(26, 7), 34, 35])]))
+                .Concat(QuestionIds(4, [.. NonRemovedCodes.Except([.. Enumerable.Range(1, 8), .. Enumerable.Range(26, 7), 34])])));
+        }
+
+        [TestMethod]
+        public async Task GetQuestionsForTrainingAsync_LabelsAbsentWithUnknownLabel_NoQuestionHasAllButOthersStillLeftOut()
+        {
+            List<string> labels = ["Composer", "No such label"];
+            var repository = CreateRepository();
+
+            var all = await repository.GetQuestionsForTrainingAsync(ScriptData.Alice, [ScriptData.QuestionnaireId(34)], labels,
+                shouldBeAllLabelsInQuestion: true, labelsShouldBeAbsent: true);
+            var any = await repository.GetQuestionsForTrainingAsync(ScriptData.Alice, [ScriptData.QuestionnaireId(34)], labels,
+                shouldBeAllLabelsInQuestion: false, labelsShouldBeAbsent: true);
+
+            all.Select(r => r.Id).Should().BeEquivalentTo(QuestionIds(34, NonRemovedCodes));
+            any.Select(r => r.Id).Should().BeEquivalentTo(QuestionIds(34, [.. NonRemovedCodes.Except(ComposerCodes)]));
+        }
+
+        [TestMethod]
+        [DataRow(true)]
+        [DataRow(false)]
+        public async Task GetQuestionsForTrainingAsync_LabelsAbsentOnlyOnRemovedQuestion_ReturnsAllQuestions(bool shouldBeAllLabelsInQuestion)
+        {
+            // "Removed Question Only" is carried only by the removed question 50 of questionnaire 2, so no
+            // non-removed question is left out.
+            var repository = CreateRepository();
+
+            var actual = await repository.GetQuestionsForTrainingAsync(ScriptData.Alice, [ScriptData.QuestionnaireId(2)],
+                ["Removed Question Only"], shouldBeAllLabelsInQuestion, labelsShouldBeAbsent: true);
+
+            actual.Select(r => r.Id).Should().BeEquivalentTo(QuestionIds(2, NonRemovedCodes));
         }
 
         private static IEnumerable<Guid> QuestionIds(int questionnaireNumber, params int[] codes) =>
