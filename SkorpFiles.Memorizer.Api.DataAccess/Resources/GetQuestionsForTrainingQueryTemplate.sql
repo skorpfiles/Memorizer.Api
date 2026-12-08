@@ -57,6 +57,7 @@ SELECT
     qu.QuestionUserIsNew,
     qu.QuestionUserRating,
     qu.QuestionUserPenaltyPoints,
+    qu.QuestionUserLearned,
     CASE 
         WHEN ts.TrainingCount IS NULL THEN q.QuestionEstimatedTrainingTimeSeconds
         WHEN ts.TrainingCount BETWEEN 1 AND 10 THEN 

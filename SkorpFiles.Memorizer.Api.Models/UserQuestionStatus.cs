@@ -13,6 +13,7 @@ namespace SkorpFiles.Memorizer.Api.Models
         public bool IsNew { get; set; }
         public int Rating { get; set; }
         public int PenaltyPoints { get; set; }
+        public bool IsLearned { get; set; }
         public double? AverageTrainingTimeSeconds { get; set; }
     }
 }

@@ -34,6 +34,7 @@ namespace SkorpFiles.Memorizer.Api.BusinessLogic.Mapping
                         IsNew = src.QuestionUserIsNew.Value,
                         Rating = src.QuestionUserRating.Value,
                         PenaltyPoints = src.QuestionUserPenaltyPoints.Value,
+                        IsLearned = src.QuestionUserLearned ?? false,
                         AverageTrainingTimeSeconds = src.QuestionActualTrainingTimeSeconds
                     })
                 );

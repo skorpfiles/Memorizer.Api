@@ -92,6 +92,7 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Tests
                 actual.QuestionUserIsNew.Should().Be(expectedStatus?.QuestionUserIsNew);
                 actual.QuestionUserRating.Should().Be(expectedStatus?.QuestionUserRating);
                 actual.QuestionUserPenaltyPoints.Should().Be(expectedStatus?.QuestionUserPenaltyPoints);
+                actual.QuestionUserLearned.Should().Be(expectedStatus?.QuestionUserLearned);
             }
 
             // The four seeded questions exercise the branches of the formula and must differ
@@ -358,6 +359,41 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Tests
             actual!.IsNew.Should().Be(expected.QuestionUserIsNew);
             actual.Rating.Should().Be(expected.QuestionUserRating);
             actual.PenaltyPoints.Should().Be(expected.QuestionUserPenaltyPoints);
+            actual.IsLearned.Should().Be(expected.QuestionUserLearned);
+        }
+
+        [TestMethod]
+        public async Task GetQuestionsForTrainingAsync_LearnedStatus_ReturnsLearnedFlag()
+        {
+            // Arrange - mark one of alice's non-new statuses as learned. The seed leaves every
+            // status unlearned (the column defaults to false).
+            var userId = ScriptData.Alice;
+            var userIdString = userId.ToAspNetUserIdString();
+            var questionnairesIds = new List<Guid> { ScriptData.AlicePrivateQuestionnaire, ScriptData.AlicePublicQuestionnaire };
+
+            var learnedStatus = await DbContext.QuestionsUsers
+                .FirstAsync(qu => qu.UserId == userIdString && !qu.QuestionUserIsNew &&
+                    questionnairesIds.Contains(qu.Question!.QuestionnaireId) && !qu.Question.ObjectIsRemoved);
+            learnedStatus.QuestionUserLearned = true;
+            await DbContext.SaveChangesAsync();
+
+            var statusesQuestionsIds = await DbContext.QuestionsUsers
+                .Where(qu => qu.UserId == userIdString)
+                .Select(qu => qu.QuestionId)
+                .ToListAsync();
+
+            var repository = CreateRepository();
+
+            // Act
+            var actualResults = (await repository.GetQuestionsForTrainingAsync(userId, questionnairesIds, null, false, false)).ToList();
+
+            // Assert - the learned question carries true, other questions with a status carry
+            // false, and questions without a status carry null.
+            actualResults.Single(r => r.Id == learnedStatus.QuestionId).QuestionUserLearned.Should().BeTrue();
+            actualResults.Where(r => r.Id != learnedStatus.QuestionId && statusesQuestionsIds.Contains(r.Id!.Value))
+                .Should().NotBeEmpty().And.OnlyContain(r => r.QuestionUserLearned == false);
+            actualResults.Where(r => !statusesQuestionsIds.Contains(r.Id!.Value))
+                .Should().NotBeEmpty().And.OnlyContain(r => r.QuestionUserLearned == null);
         }
 
         [TestMethod]
@@ -389,7 +425,8 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Tests
                 UserId = userId,
                 IsNew = false,
                 Rating = 42,
-                PenaltyPoints = 3
+                PenaltyPoints = 3,
+                IsLearned = true
             };
             var trainingResult = BuildTrainingResult(userId, questionId);
             var defaultStatus = new QuestionStatus { IsNew = true, Rating = 50, PenaltyPoints = 0 };
@@ -406,6 +443,7 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Tests
             savedStatus!.QuestionUserIsNew.Should().BeFalse();
             savedStatus.QuestionUserRating.Should().Be(42);
             savedStatus.QuestionUserPenaltyPoints.Should().Be(3);
+            savedStatus.QuestionUserLearned.Should().BeTrue();
 
             // Assert - the training attempt was logged with the default status as the initial one.
             var loggedResult = await FreshContext().TrainingResults
@@ -433,7 +471,8 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Tests
                 UserId = userId,
                 IsNew = false,
                 Rating = 7,
-                PenaltyPoints = 2
+                PenaltyPoints = 2,
+                IsLearned = true
             };
             var trainingResult = BuildTrainingResult(userId, existing.QuestionId);
 
@@ -448,6 +487,7 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Tests
             savedStatus.QuestionUserRating.Should().Be(7);
             savedStatus.QuestionUserIsNew.Should().BeFalse();
             savedStatus.QuestionUserPenaltyPoints.Should().Be(2);
+            savedStatus.QuestionUserLearned.Should().BeTrue();
 
             // Assert - the logged training result carries the status as it was before the update.
             var loggedResult = await FreshContext().TrainingResults
