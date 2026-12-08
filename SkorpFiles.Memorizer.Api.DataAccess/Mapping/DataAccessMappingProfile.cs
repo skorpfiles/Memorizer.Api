@@ -63,11 +63,13 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Mapping
             CreateMap<QuestionUser, SkorpFiles.Memorizer.Api.Models.UserQuestionStatus>()
                 .ForMember(dest => dest.IsNew, opts => opts.MapFrom(src => src.QuestionUserIsNew))
                 .ForMember(dest => dest.Rating, opts => opts.MapFrom(src => src.QuestionUserRating))
-                .ForMember(dest => dest.PenaltyPoints, opts => opts.MapFrom(src => src.QuestionUserPenaltyPoints));
+                .ForMember(dest => dest.PenaltyPoints, opts => opts.MapFrom(src => src.QuestionUserPenaltyPoints))
+                .ForMember(dest => dest.IsLearned, opts => opts.MapFrom(src => src.QuestionUserLearned));
             CreateMap<SkorpFiles.Memorizer.Api.Models.UserQuestionStatus, QuestionUser>()
                 .ForMember(dest => dest.QuestionUserIsNew, opts => opts.MapFrom(src => src.IsNew))
                 .ForMember(dest => dest.QuestionUserRating, opts => opts.MapFrom(src => src.Rating))
-                .ForMember(dest => dest.QuestionUserPenaltyPoints, opts => opts.MapFrom(src => src.PenaltyPoints));
+                .ForMember(dest => dest.QuestionUserPenaltyPoints, opts => opts.MapFrom(src => src.PenaltyPoints))
+                .ForMember(dest => dest.QuestionUserLearned, opts => opts.MapFrom(src => src.IsLearned));
             CreateMap<TypedAnswer, SkorpFiles.Memorizer.Api.Models.TypedAnswer>()
                 .ForMember(dest => dest.Id, opts => opts.MapFrom(src => src.TypedAnswerId))
                 .ForMember(dest => dest.Text, opts => opts.MapFrom(src => src.TypedAnswerText))

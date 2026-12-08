@@ -18,6 +18,7 @@ namespace SkorpFiles.Memorizer.Api.Models
         public bool? QuestionUserIsNew { get; set; }
         public int? QuestionUserRating { get; set; }
         public int? QuestionUserPenaltyPoints { get; set; }
+        public bool? QuestionUserLearned { get; set; }
         public int QuestionActualTrainingTimeSeconds { get; set; }
         public DateTime? LastTrainingTimeUtc { get; set; }
     }

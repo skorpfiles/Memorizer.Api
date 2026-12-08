@@ -381,6 +381,9 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Migrations
                     b.Property<bool>("QuestionUserIsNew")
                         .HasColumnType("bit");
 
+                    b.Property<bool>("QuestionUserLearned")
+                        .HasColumnType("bit");
+
                     b.Property<int>("QuestionUserPenaltyPoints")
                         .HasColumnType("int");
 
@@ -778,6 +781,9 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Migrations
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<bool?>("QuestionUserIsNew")
+                        .HasColumnType("bit");
+
+                    b.Property<bool?>("QuestionUserLearned")
                         .HasColumnType("bit");
 
                     b.Property<int?>("QuestionUserPenaltyPoints")

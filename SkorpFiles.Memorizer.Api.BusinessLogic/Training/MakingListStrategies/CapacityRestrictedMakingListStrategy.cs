@@ -78,20 +78,31 @@ namespace SkorpFiles.Memorizer.Api.BusinessLogic.Training.MakingListStrategies
             int expectedLengthForBasicQuestionList = options.LengthValue - resultNewLength - resultPenaltyLength;
             if (expectedLengthForBasicQuestionList > 0)
             {
-                var pickerForBasicList = GetPickerForBasicList(result);
+                //firstly, the questions that haven't been learned yet in a random order (the basic list has no new questions)
+                var selectedUnlearnedQuestions = GetSelectedQuestionsFromGeneralList(GetUnlearnedQuestionsFromBasicList(), options.LengthType, expectedLengthForBasicQuestionList, Random, out int resultUnlearnedLength);
+                BasicQuestionsList.RemoveAll(q => selectedUnlearnedQuestions.ContainsKey(q.Id!.Value));
+                result.AddRange(mapper.Map<List<ExistingQuestion>>(selectedUnlearnedQuestions.Values));
 
-                Dictionary<Guid, GetQuestionsForTrainingResult> questionsSelectedFromRatingTape = GetSelectedQuestionsFromGeneralList(pickerForBasicList, options.LengthType, expectedLengthForBasicQuestionList, Random, out int resultBasicLength);
-                BasicQuestionsList.RemoveAll(q => questionsSelectedFromRatingTape.ContainsKey(q.Id!.Value));
-                result.AddRange(mapper.Map<List<ExistingQuestion>>(questionsSelectedFromRatingTape.Values));
+                //then the rest of the basic list
+                int resultBasicLength = 0;
+                int expectedLengthForRestOfBasicQuestionList = expectedLengthForBasicQuestionList - resultUnlearnedLength;
+                if (expectedLengthForRestOfBasicQuestionList > 0)
+                {
+                    var pickerForBasicList = GetPickerForBasicList(result);
+
+                    Dictionary<Guid, GetQuestionsForTrainingResult> questionsSelectedFromRatingTape = GetSelectedQuestionsFromGeneralList(pickerForBasicList, options.LengthType, expectedLengthForRestOfBasicQuestionList, Random, out resultBasicLength);
+                    BasicQuestionsList.RemoveAll(q => questionsSelectedFromRatingTape.ContainsKey(q.Id!.Value));
+                    result.AddRange(mapper.Map<List<ExistingQuestion>>(questionsSelectedFromRatingTape.Values));
+                }
 
                 //if there is lack of questions, add from new ones
-                int expectedLengthForAdditionalNewQuestionList = expectedLengthForBasicQuestionList - resultBasicLength;
+                int expectedLengthForAdditionalNewQuestionList = expectedLengthForRestOfBasicQuestionList - resultBasicLength;
                 if (expectedLengthForAdditionalNewQuestionList > expectedLengthForAdditionalNewQuestionList * Constants.AllowableErrorFraction)
                 {
                     result.AddRange(mapper.Map<List<ExistingQuestion>>(GetSelectedQuestionsFromGeneralList(NewQuestionsList, options.LengthType, expectedLengthForAdditionalNewQuestionList, Random, out int resultAdditionalNewLength).Values));
 
-                    //if there is lack of questions after all selections, search for questions to fill 
-                    if (options.LengthType == Models.Enums.TrainingLengthType.Time && options.LengthValue - options.LengthValue * Constants.AllowableErrorFraction > resultNewLength + resultPenaltyLength + resultBasicLength + resultAdditionalNewLength)
+                    //if there is lack of questions after all selections, search for questions to fill
+                    if (options.LengthType == Models.Enums.TrainingLengthType.Time && options.LengthValue - options.LengthValue * Constants.AllowableErrorFraction > resultNewLength + resultPenaltyLength + resultUnlearnedLength + resultBasicLength + resultAdditionalNewLength)
                     {
                         List<GetQuestionsForTrainingResult> remainingQuestions = [.. NewQuestionsList.ToList(), .. BasicQuestionsList.ToList()];
 
@@ -106,6 +117,14 @@ namespace SkorpFiles.Memorizer.Api.BusinessLogic.Training.MakingListStrategies
                 }
             }
 
+            return result;
+        }
+
+        private EntitiesListForRandomChoice<GetQuestionsForTrainingResult> GetUnlearnedQuestionsFromBasicList()
+        {
+            EntitiesListForRandomChoice<GetQuestionsForTrainingResult> result = new();
+            foreach (var question in BasicQuestionsList.Where(q => q.QuestionUserLearned != true))
+                result.Add(question);
             return result;
         }
 

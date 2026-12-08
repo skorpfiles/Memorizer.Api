@@ -103,6 +103,11 @@ namespace SkorpFiles.Memorizer.Api.BusinessLogic
                     userQuestionStatus.PenaltyPoints = 0;
                     userQuestionStatus.Rating = Restrictions.InitialQuestionRating;
                 }
+                else
+                {
+                    //the question has been passed while it wasn't new
+                    userQuestionStatus.IsLearned = true;
+                }
 
                 if (userQuestionStatus.PenaltyPoints > 0)
                 {

@@ -10,6 +10,7 @@ using SkorpFiles.Memorizer.Api.Models.Enums;
 using SkorpFiles.Memorizer.Api.Models.Exceptions;
 using SkorpFiles.Memorizer.Api.Models.Interfaces.DataAccess;
 using SkorpFiles.Memorizer.Api.Models.RequestModels;
+using SkorpFiles.Memorizer.Api.Models.Utils;
 using System.Diagnostics.CodeAnalysis;
 
 namespace SkorpFiles.Memorizer.Api.BusinessLogic.Tests
@@ -342,6 +343,143 @@ namespace SkorpFiles.Memorizer.Api.BusinessLogic.Tests
 
             //Assert
             actualResult.Select(q => q.Id).ToList().Should().BeEquivalentTo(expectedQuestionIds);
+        }
+
+        private const int UniformQuestionTimeSeconds = 10;
+
+        [TestMethod]
+        [DataRow(MakingTrainingListStrategies.Strategy2018, TrainingLengthType.QuestionsCount)]
+        [DataRow(MakingTrainingListStrategies.Strategy2018, TrainingLengthType.Time)]
+        [DataRow(MakingTrainingListStrategies.WeightedRandomSampling, TrainingLengthType.QuestionsCount)]
+        [DataRow(MakingTrainingListStrategies.WeightedRandomSampling, TrainingLengthType.Time)]
+        public async Task SelectQuestionsForTrainingAsync_UnlearnedQuestionsFitIn_AllOfThemAreSelectedAndRestIsFilledFromBasicList(MakingTrainingListStrategies strategy, TrainingLengthType lengthType)
+        {
+            //Arrange
+            var userId = Guid.NewGuid();
+            var questionnairesIds = new List<Guid> { Guid.NewGuid() };
+            var questionFaker = DataUtils.GetQuestionFaker(new Bogus.Faker());
+
+            var newQuestions = questionFaker.Generate(5, "default,new");
+            var learnedPenaltyQuestions = questionFaker.Generate(3, "default,penalty");
+            var unlearnedPenaltyQuestions = questionFaker.Generate(3, "default,penalty");
+            unlearnedPenaltyQuestions.ForEach(q => q.QuestionUserLearned = false);
+            var unlearnedQuestions = questionFaker.Generate(8, "default,unlearned");
+            var learnedQuestions = questionFaker.Generate(40, "default,usual");
+
+            List<GetQuestionsForTrainingResult> allQuestions = [.. newQuestions, .. learnedPenaltyQuestions, .. unlearnedPenaltyQuestions, .. unlearnedQuestions, .. learnedQuestions];
+            allQuestions.ForEach(q => q.QuestionActualTrainingTimeSeconds = UniformQuestionTimeSeconds);
+
+            // 30 questions: 3 new, 3 penalty and 24 from the basic list, where 11 unlearned questions at most are left
+            int lengthValue = lengthType == TrainingLengthType.QuestionsCount ? 30 : 30 * UniformQuestionTimeSeconds;
+
+            var trainingRepositoryMock = new Mock<ITrainingRepository>();
+            trainingRepositoryMock.Setup(x => x.GetQuestionsForTrainingAsync(userId, questionnairesIds, It.IsAny<IEnumerable<string>?>(), It.IsAny<bool>(), It.IsAny<bool>())).ReturnsAsync(allQuestions);
+
+            var trainingLogic = new TrainingLogic(trainingRepositoryMock.Object, Mapper);
+
+            //Act
+            var actualResult = (await trainingLogic.SelectQuestionsForTrainingAsync(userId, questionnairesIds, new TrainingOptions
+            {
+                LengthType = lengthType,
+                LengthValue = lengthValue,
+                NewQuestionsFraction = 0.1,
+                PrioritizedPenaltyQuestionsFraction = 0.1,
+                MakingTrainingListStrategy = strategy
+            }).ConfigureAwait(false)).ToList();
+
+            //Assert
+            var actualIds = actualResult.Select(q => q.Id).ToList();
+            actualIds.Should().OnlyHaveUniqueItems();
+            actualIds.Should().Contain(unlearnedQuestions.Select(q => q.Id));
+            actualIds.Should().Contain(unlearnedPenaltyQuestions.Select(q => q.Id));
+            actualResult.Should().Contain(q => !q.MyStatus!.IsNew && q.MyStatus.IsLearned, "the rest of the room is filled from the basic list");
+            ResultLength(actualResult, lengthType).Should().BeInRange(lengthValue - Convert.ToInt32(Math.Ceiling(lengthValue * Constants.AllowableErrorFraction)),
+                lengthValue + Convert.ToInt32(Math.Ceiling(lengthValue * Constants.AllowableErrorFraction)));
+        }
+
+        [TestMethod]
+        [DataRow(MakingTrainingListStrategies.Strategy2018, TrainingLengthType.QuestionsCount)]
+        [DataRow(MakingTrainingListStrategies.Strategy2018, TrainingLengthType.Time)]
+        [DataRow(MakingTrainingListStrategies.WeightedRandomSampling, TrainingLengthType.QuestionsCount)]
+        [DataRow(MakingTrainingListStrategies.WeightedRandomSampling, TrainingLengthType.Time)]
+        public async Task SelectQuestionsForTrainingAsync_UnlearnedQuestionsDontFitIn_OnlyUnlearnedNonNewQuestionsAreSelected(MakingTrainingListStrategies strategy, TrainingLengthType lengthType)
+        {
+            //Arrange - new questions are never learned, but they must not be taken as the unlearned ones
+            var userId = Guid.NewGuid();
+            var questionnairesIds = new List<Guid> { Guid.NewGuid() };
+            var questionFaker = DataUtils.GetQuestionFaker(new Bogus.Faker());
+
+            List<GetQuestionsForTrainingResult> allQuestions =
+            [
+                .. questionFaker.Generate(10, "default,new"),
+                .. questionFaker.Generate(5, "default,penalty"),
+                .. questionFaker.Generate(20, "default,unlearned"),
+                .. questionFaker.Generate(20, "default,usual")
+            ];
+            allQuestions.ForEach(q => q.QuestionActualTrainingTimeSeconds = UniformQuestionTimeSeconds);
+
+            int lengthValue = lengthType == TrainingLengthType.QuestionsCount ? 10 : 10 * UniformQuestionTimeSeconds;
+
+            var trainingRepositoryMock = new Mock<ITrainingRepository>();
+            trainingRepositoryMock.Setup(x => x.GetQuestionsForTrainingAsync(userId, questionnairesIds, It.IsAny<IEnumerable<string>?>(), It.IsAny<bool>(), It.IsAny<bool>())).ReturnsAsync(allQuestions);
+
+            var trainingLogic = new TrainingLogic(trainingRepositoryMock.Object, Mapper);
+
+            //Act
+            var actualResult = (await trainingLogic.SelectQuestionsForTrainingAsync(userId, questionnairesIds, new TrainingOptions
+            {
+                LengthType = lengthType,
+                LengthValue = lengthValue,
+                NewQuestionsFraction = 0,
+                PrioritizedPenaltyQuestionsFraction = 0,
+                MakingTrainingListStrategy = strategy
+            }).ConfigureAwait(false)).ToList();
+
+            //Assert
+            actualResult.Should().HaveCount(10);
+            actualResult.Should().OnlyContain(q => !q.MyStatus!.IsNew && !q.MyStatus.IsLearned);
+            actualResult.Select(q => q.Id).Should().OnlyHaveUniqueItems();
+        }
+
+        private static int ResultLength(IEnumerable<ExistingQuestion> questions, TrainingLengthType lengthType) => lengthType switch
+        {
+            TrainingLengthType.QuestionsCount => questions.Count(),
+            TrainingLengthType.Time => questions.Sum(q => q.FullActualTrainingTimeSeconds()),
+            _ => throw new FluentAssertions.Execution.AssertionFailedException("There is no such length type.")
+        };
+
+        [TestMethod]
+        [DataRow(false, false, false, true, false, DisplayName = "No status yet, correct answer: the question was new")]
+        [DataRow(false, false, false, false, false, DisplayName = "No status yet, wrong answer")]
+        [DataRow(true, true, false, true, false, DisplayName = "New question, correct answer: it stops being new but isn't learned yet")]
+        [DataRow(true, true, false, false, false, DisplayName = "New question, wrong answer")]
+        [DataRow(true, false, false, true, true, DisplayName = "Unlearned non-new question, correct answer: it becomes learned")]
+        [DataRow(true, false, false, false, false, DisplayName = "Unlearned non-new question, wrong answer")]
+        [DataRow(true, false, true, true, true, DisplayName = "Learned non-new question, correct answer")]
+        [DataRow(true, false, true, false, true, DisplayName = "Learned non-new question, wrong answer: the flag stays")]
+        public async Task UpdateQuestionStatusAsync_LearnedFlag_SetByCorrectAnswerToNonNewQuestionAndSaved(bool doesSourceStatusExist, bool sourceIsNew, bool sourceIsLearned,
+            bool isAnswerCorrect, bool expectedIsLearned)
+        {
+            //Arrange
+            var userId = Guid.NewGuid();
+            var questionId = Guid.NewGuid();
+
+            var trainingRepositoryMock = new Mock<ITrainingRepository>();
+            trainingRepositoryMock.Setup(x => x.GetUserQuestionStatusAsync(userId, questionId)).ReturnsAsync(
+                doesSourceStatusExist ?
+                new UserQuestionStatus { QuestionId = questionId, UserId = userId, IsNew = sourceIsNew, IsLearned = sourceIsLearned, Rating = Restrictions.InitialQuestionRating, PenaltyPoints = 0 } :
+                null);
+
+            var trainingLogic = new TrainingLogic(trainingRepositoryMock.Object, Mapper);
+
+            //Act
+            var actualResult = await trainingLogic.UpdateQuestionStatusAsync(userId, new TrainingResult { IsAnswerCorrect = isAnswerCorrect, QuestionId = questionId, AnswerTimeMilliseconds = 1000 }).ConfigureAwait(false);
+
+            //Assert
+            actualResult.IsLearned.Should().Be(expectedIsLearned);
+            trainingRepositoryMock.Verify(x => x.UpdateQuestionStatusAsync(
+                It.Is<UserQuestionStatus>(s => s.QuestionId == questionId && s.IsLearned == expectedIsLearned),
+                It.IsAny<TrainingResult>(), It.IsAny<QuestionStatus>()), Times.Once);
         }
 
         [TestMethod]

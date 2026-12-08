@@ -16,6 +16,10 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Models
         public bool QuestionUserIsNew { get; set; }
         public int QuestionUserRating { get; set; }
         public int QuestionUserPenaltyPoints { get; set; }
+        /// <summary>
+        /// True when the user has passed at least one training of the question while it wasn't new.
+        /// </summary>
+        public bool QuestionUserLearned { get; set; }
 
         [ForeignKey(nameof(UserId))]
         public ApplicationUser? User { get; set; }

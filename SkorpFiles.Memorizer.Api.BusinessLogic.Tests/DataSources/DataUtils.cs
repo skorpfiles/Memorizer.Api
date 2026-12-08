@@ -60,18 +60,28 @@ namespace SkorpFiles.Memorizer.Api.BusinessLogic.Tests.DataSources
                         rs.RuleFor(q => q.QuestionUserPenaltyPoints, 0);
                         rs.RuleFor(q => q.QuestionUserIsNew, true);
                         rs.RuleFor(q => q.QuestionUserRating, Restrictions.InitialQuestionRating);
+                        rs.RuleFor(q => q.QuestionUserLearned, false);
                     })
                     .RuleSet("penalty", rs =>
                     {
                         rs.RuleFor(q => q.QuestionUserPenaltyPoints, f => generalFaker.Random.Number(min: 1));
                         rs.RuleFor(q => q.QuestionUserIsNew, false);
                         rs.RuleFor(q => q.QuestionUserRating, Restrictions.InitialQuestionRating);
+                        rs.RuleFor(q => q.QuestionUserLearned, true);
                     })
                     .RuleSet("usual", rs =>
                     {
                         rs.RuleFor(q => q.QuestionUserPenaltyPoints, 0);
                         rs.RuleFor(q => q.QuestionUserIsNew, false);
                         rs.RuleFor(q => q.QuestionUserRating, f => f.Random.Number(Restrictions.MinQuestionRating, Restrictions.MaxQuestionRating));
+                        rs.RuleFor(q => q.QuestionUserLearned, true);
+                    })
+                    .RuleSet("unlearned", rs =>
+                    {
+                        rs.RuleFor(q => q.QuestionUserPenaltyPoints, 0);
+                        rs.RuleFor(q => q.QuestionUserIsNew, false);
+                        rs.RuleFor(q => q.QuestionUserRating, f => f.Random.Number(Restrictions.MinQuestionRating, Restrictions.MaxQuestionRating));
+                        rs.RuleFor(q => q.QuestionUserLearned, false);
                     });
         }
 

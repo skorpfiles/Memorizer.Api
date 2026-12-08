@@ -152,6 +152,7 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Repositories
                 questionUser.QuestionUserIsNew = newQuestionStatus.IsNew;
                 questionUser.QuestionUserRating = newQuestionStatus.Rating;
                 questionUser.QuestionUserPenaltyPoints = newQuestionStatus.PenaltyPoints;
+                questionUser.QuestionUserLearned = newQuestionStatus.IsLearned;
 
                 await LogTrainingResultAsync(trainingResult);
             }
