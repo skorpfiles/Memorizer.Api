@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using SkorpFiles.Memorizer.Api.Web.Authorization;
+using SkorpFiles.Memorizer.Api.BusinessLogic;
 using SkorpFiles.Memorizer.Api.BusinessLogic.DependencyInjection;
 using SkorpFiles.Memorizer.Api.DataAccess;
 using SkorpFiles.Memorizer.Api.DataAccess.DependencyInjection;
@@ -13,6 +14,7 @@ using SkorpFiles.Memorizer.Api.DataAccess.Mapping;
 using SkorpFiles.Memorizer.Api.Web.Mapping;
 using SkorpFiles.Memorizer.Api.Web.Authorization.TokensCache;
 using SkorpFiles.Memorizer.Api.DataAccess.Models;
+using SkorpFiles.Memorizer.Api.DataAccess.Storage;
 using System.Text;
 using SkorpFiles.Memorizer.Api.BusinessLogic.Mapping;
 using SkorpFiles.Memorizer.Api.Web.Swagger;
@@ -120,7 +122,16 @@ builder.Services.AddScoped(services => mapperConfig.CreateMapper());
 builder.Logging.ClearProviders().AddApplicationInsights();
 
 builder.Services.AddRepositories();
-builder.Services.AddBusinessLogic();
+builder.Services.AddBusinessLogic(ImageLinksSettings.FromConfigurationValue(builder.Configuration[ImageLinksSettings.ConfigurationKey]));
+
+builder.Services.AddImageFileStorage(new ImageStorageOptions
+{
+    ConnectionString = builder.Configuration["ImageStorageConnectionString"],
+    BlobServiceUri = Uri.TryCreate(builder.Configuration["ImageStorageBlobServiceUri"], UriKind.Absolute, out var imageStorageBlobServiceUri)
+        ? imageStorageBlobServiceUri : null,
+    ContainerName = builder.Configuration["ImageStorageContainerName"] is { Length: > 0 } imageStorageContainerName
+        ? imageStorageContainerName : ImageStorageOptions.DefaultContainerName
+});
 
 var app = builder.Build();
 

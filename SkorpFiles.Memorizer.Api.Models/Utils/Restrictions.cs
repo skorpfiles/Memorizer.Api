@@ -15,6 +15,17 @@
         public const int MaxCountOfLabelsForQuestionsFilter = 100;
         public const int MaxCountOfLabelsPerTraining = 100;
 
+        public const int ImageMaxSizeBytes = 5 * 1024 * 1024;
+        public const int ImageMaxWidthOrHeight = 10000;
+        public const int ImageBlobNameMaxLength = 200;
+        public const int ImageContentTypeMaxLength = 100;
+        public const int MaxCountOfImagesForLinks = 100;
+        public const int MaxCountOfImagesPerQuestion = 100;
+        /// <summary>
+        /// Six days: links are signed with a user delegation key, which Azure issues for at most seven days.
+        /// </summary>
+        public const int ImageLinksMaxLifetimeHours = 6 * 24;
+
         public const int InitialQuestionRating = 50;
         public const int MinQuestionRating = 1;
         public const int MaxQuestionRating = 50;

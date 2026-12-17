@@ -8,7 +8,9 @@ namespace SkorpFiles.Memorizer.Api.Models
     {
         public QuestionType QuestionType { get; set; }
         public string QuestionText { get; set; } = null!;
+        public bool QuestionTextIsMarkdown { get; set; }
         public string? QuestionUntypedAnswer { get; set; }
+        public bool QuestionUntypedAnswerIsMarkdown { get; set; }
         public bool QuestionIsEnabled { get; set; }
         public string? QuestionReference { get; set; }
         public int QuestionEstimatedTrainingTimeSeconds { get; set; }

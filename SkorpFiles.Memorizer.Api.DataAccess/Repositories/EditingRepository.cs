@@ -359,6 +359,9 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Repositories
                 if (questionnaireResult.OwnerId != userId.ToAspNetUserIdString())
                     throw new AccessDeniedForUserException(Constants.ExceptionMessages.UserCannotChangeQuestionnaire);
 
+                // The images referenced in the texts of the new questions and of the updated questions whose texts changed.
+                var imageIdsByQuestion = new Dictionary<Guid, IReadOnlyList<Guid>>();
+
                 if (request.CreatedQuestions != null)
                 {
                     foreach (var question in request.CreatedQuestions)
@@ -369,6 +372,9 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Repositories
                         questionForDb.ObjectCreationTimeUtc = DateTime.UtcNow;
 
                         var addedQuestion = DbContext.Questions.Add(questionForDb);
+
+                        imageIdsByQuestion[addedQuestion.Entity.QuestionId] = MarkdownImages.FindImageIds(
+                            question.Text, question.TextIsMarkdown, question.UntypedAnswer, question.UntypedAnswerIsMarkdown);
 
                         if (question.TypedAnswers != null)
                         {
@@ -467,12 +473,24 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Repositories
                             DbContext.QuestionsLabels.AddRange(dbQuestionLabelsToAdd);
                         }
 
+                        var textsChanged =
+                            questionFromDb.QuestionText != question.Text ||
+                            questionFromDb.QuestionTextIsMarkdown != question.TextIsMarkdown ||
+                            questionFromDb.QuestionUntypedAnswer != question.UntypedAnswer ||
+                            questionFromDb.QuestionUntypedAnswerIsMarkdown != question.UntypedAnswerIsMarkdown;
+
+                        if (textsChanged)
+                            imageIdsByQuestion[questionFromDb.QuestionId] = MarkdownImages.FindImageIds(
+                                question.Text, question.TextIsMarkdown, question.UntypedAnswer, question.UntypedAnswerIsMarkdown);
+
                         questionFromDb.QuestionEstimatedTrainingTimeSeconds = question.EstimatedTrainingTimeSeconds;
                         questionFromDb.QuestionIsEnabled = question.IsEnabled;
                         questionFromDb.QuestionReference = question.Reference;
                         questionFromDb.QuestionText = question.Text!;
+                        questionFromDb.QuestionTextIsMarkdown = question.TextIsMarkdown;
                         questionFromDb.QuestionType = question.Type;
                         questionFromDb.QuestionUntypedAnswer = question.UntypedAnswer;
+                        questionFromDb.QuestionUntypedAnswerIsMarkdown = question.UntypedAnswerIsMarkdown;
                     }
                 }
 
@@ -507,10 +525,55 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Repositories
                     }
                 }
 
+                await LinkImagesToQuestionsAsync(userId.ToAspNetUserIdString()!, imageIdsByQuestion);
+
                 if (request.CreatedQuestions != null || request.UpdatedQuestions != null || request.DeletedQuestions != null)
                     questionnaireResult.QuestionnaireLastEditingTimeUtc = DateTime.UtcNow;
 
                 await DbContext.SaveChangesAsync();
+            }
+        }
+
+        /// <summary>
+        /// Makes the images referenced in the texts belong to their questions, and releases the images the questions
+        /// no longer reference. Only the author's own images that aren't removed are linked. An image that already belongs
+        /// to another question stays there (it is still shown wherever that question can be read). A released image
+        /// becomes an unattached upload of its owner again, so it can be referenced anew.
+        /// The changes are saved together with the questions.
+        /// </summary>
+        private async Task LinkImagesToQuestionsAsync(string userIdString, Dictionary<Guid, IReadOnlyList<Guid>> imageIdsByQuestion)
+        {
+            if (imageIdsByQuestion.Count == 0)
+                return;
+
+            var questionIds = imageIdsByQuestion.Keys.ToList();
+            var linkedImages = await DbContext.Images
+                .Where(i => i.QuestionId != null && questionIds.Contains(i.QuestionId.Value) && !i.ObjectIsRemoved)
+                .ToListAsync();
+
+            // Releasing first: an image moved from one question to another within the request ends up with the latter.
+            foreach (var image in linkedImages)
+            {
+                if (!imageIdsByQuestion[image.QuestionId!.Value].Contains(image.ImageId))
+                    image.QuestionId = null;
+            }
+
+            var referencedIds = imageIdsByQuestion.Values.SelectMany(ids => ids).Distinct().ToList();
+            if (referencedIds.Count == 0)
+                return;
+
+            // The tracked images keep the changes above: the query doesn't overwrite them.
+            var referencedImages = await DbContext.Images
+                .Where(i => referencedIds.Contains(i.ImageId) && i.OwnerId == userIdString && !i.ObjectIsRemoved)
+                .ToDictionaryAsync(i => i.ImageId);
+
+            foreach (var (questionId, imageIds) in imageIdsByQuestion)
+            {
+                foreach (var imageId in imageIds)
+                {
+                    if (referencedImages.TryGetValue(imageId, out var image) && image.QuestionId == null)
+                        image.QuestionId = questionId;
+                }
             }
         }
 
@@ -1115,6 +1178,10 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Repositories
         {
             if (question.Text == null)
                 throw new ArgumentException("All questions should have text.");
+
+            if (MarkdownImages.FindImageIds(question.Text, question.TextIsMarkdown, question.UntypedAnswer, question.UntypedAnswerIsMarkdown).Count
+                > Restrictions.MaxCountOfImagesPerQuestion)
+                throw new IncorrectImageException($"A question cannot reference more than {Restrictions.MaxCountOfImagesPerQuestion} images.");
 
             if (question.Labels != null)
             {

@@ -53,6 +53,11 @@ namespace SkorpFiles.Memorizer.Api.Web.Mapping
             CreateMap<SkorpFiles.Memorizer.Api.Models.Questionnaire, QuestionnaireForTraining>();
             CreateMap<SkorpFiles.Memorizer.Api.Models.QuestionsCounts, QuestionsCounts>();
             CreateMap<Api.Models.ExistingQuestion, QuestionForTraining>();
+            CreateMap<Api.Models.ImageLink, ImageLink>()
+                .ForMember(dest => dest.Id, opts => opts.MapFrom(src => src.ImageId))
+                // AbsoluteUri keeps the signature escaped (Uri.ToString() would unescape it and break it).
+                .ForMember(dest => dest.Url, opts => opts.MapFrom(src => src.Url.AbsoluteUri))
+                .ForMember(dest => dest.ExpirationTime, opts => opts.MapFrom(src => src.ExpirationTimeUtc));
         }
     }
 }
