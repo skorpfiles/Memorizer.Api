@@ -29,6 +29,7 @@ namespace SkorpFiles.Memorizer.Api.DataAccess
         public DbSet<TrainingResultTypedAnswer> TrainingResultTypedAnswers => Set<TrainingResultTypedAnswer>();
         public DbSet<EventLog> EventLog => Set<EventLog>();
         public DbSet<AuthenticationCache> AuthenticationCache => Set<AuthenticationCache>();
+        public DbSet<Image> Images => Set<Image>();
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {

@@ -10,8 +10,10 @@ namespace SkorpFiles.Memorizer.Api.BusinessLogic.Mapping
         {
             CreateMap<GetQuestionsForTrainingResult, ExistingQuestion>()
                 .ForMember(dest => dest.Text, opts => opts.MapFrom(src => src.QuestionText))
+                .ForMember(dest => dest.TextIsMarkdown, opts => opts.MapFrom(src => src.QuestionTextIsMarkdown))
                 .ForMember(dest => dest.Type, opts => opts.MapFrom(src => src.QuestionType))
                 .ForMember(dest => dest.UntypedAnswer, opts => opts.MapFrom(src => src.QuestionUntypedAnswer))
+                .ForMember(dest => dest.UntypedAnswerIsMarkdown, opts => opts.MapFrom(src => src.QuestionUntypedAnswerIsMarkdown))
                 .ForMember(dest => dest.IsEnabled, opts => opts.MapFrom(src => src.QuestionIsEnabled))
                 .ForMember(dest => dest.Reference, opts => opts.MapFrom(src => src.QuestionReference))
                 .ForMember(dest => dest.EstimatedTrainingTimeSeconds, opts => opts.MapFrom(src => src.QuestionEstimatedTrainingTimeSeconds))

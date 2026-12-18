@@ -12,7 +12,15 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Models
         public Guid QuestionId { get; set; }
         public QuestionType QuestionType { get; set; }
         public string QuestionText { get; set; } = null!;
+        /// <summary>
+        /// True when <see cref="QuestionText"/> is Markdown rather than plain text.
+        /// </summary>
+        public bool QuestionTextIsMarkdown { get; set; }
         public string? QuestionUntypedAnswer { get; set; }
+        /// <summary>
+        /// True when <see cref="QuestionUntypedAnswer"/> is Markdown rather than plain text.
+        /// </summary>
+        public bool QuestionUntypedAnswerIsMarkdown { get; set; }
         public bool QuestionIsEnabled { get; set; }
         public string? QuestionReference { get; set; }
         public bool QuestionIsFixed { get; set; }
@@ -25,5 +33,6 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Models
         public List<QuestionUser> UsersForQuestion { get; set; } = [];
         public List<TypedAnswer> TypedAnswers { get; set; } = [];
         public List<TrainingResult> TrainingResults { get; set; } = [];
+        public List<Image> Images { get; set; } = [];
     }
 }

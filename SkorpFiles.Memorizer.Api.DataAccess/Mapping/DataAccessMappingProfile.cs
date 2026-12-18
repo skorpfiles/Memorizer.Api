@@ -41,7 +41,9 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Mapping
                 .ForMember(dest => dest.Questionnaire, opts => opts.MapFrom(src => src.Questionnaire))
                 .ForMember(dest => dest.EstimatedTrainingTimeSeconds, opts => opts.MapFrom(src => src.QuestionEstimatedTrainingTimeSeconds))
                 .ForMember(dest => dest.Text, opts => opts.MapFrom(src => src.QuestionText))
+                .ForMember(dest => dest.TextIsMarkdown, opts => opts.MapFrom(src => src.QuestionTextIsMarkdown))
                 .ForMember(dest => dest.UntypedAnswer, opts => opts.MapFrom(src => src.QuestionUntypedAnswer))
+                .ForMember(dest => dest.UntypedAnswerIsMarkdown, opts => opts.MapFrom(src => src.QuestionUntypedAnswerIsMarkdown))
                 .IncludeAllDerived();
             CreateMap<Question, SkorpFiles.Memorizer.Api.Models.ExistingQuestion>()
                 .ForMember(dest => dest.Labels, opts => opts.MapFrom(src => src.LabelsForQuestion.Where(lq => lq.QuestionLabelName != null).Select(lq => lq.QuestionLabelName)));
@@ -53,7 +55,9 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Mapping
                     opts.Condition(src => src.Text != null);
                     opts.MapFrom(src => src.Text);
                 })
+                .ForMember(dest => dest.QuestionTextIsMarkdown, opts => opts.MapFrom(src => src.TextIsMarkdown))
                 .ForMember(dest => dest.QuestionUntypedAnswer, opts => opts.MapFrom(src => src.UntypedAnswer))
+                .ForMember(dest => dest.QuestionUntypedAnswerIsMarkdown, opts => opts.MapFrom(src => src.UntypedAnswerIsMarkdown))
                 .ForMember(dest => dest.QuestionEstimatedTrainingTimeSeconds, opts => opts.MapFrom(src => src.EstimatedTrainingTimeSeconds))
                 .ForMember(dest => dest.QuestionIsEnabled, opts => opts.MapFrom(src => src.IsEnabled))
                 .ForMember(dest => dest.QuestionReference, opts => opts.MapFrom(src => src.Reference))

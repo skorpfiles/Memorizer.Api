@@ -26,6 +26,10 @@ namespace SkorpFiles.Memorizer.Api.Web.Controllers.Abstract
             {
                 result = BadRequest(e.Message);
             }
+            catch (IncorrectImageException e)
+            {
+                result = BadRequest(e.Message);
+            }
             catch (ObjectNotFoundException e)
             {
                 result = NotFound(e.Message);

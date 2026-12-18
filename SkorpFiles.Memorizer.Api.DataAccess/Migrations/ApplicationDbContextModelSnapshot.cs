@@ -260,6 +260,61 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Migrations
                     b.ToTable("jEventLog", "memorizer");
                 });
 
+            modelBuilder.Entity("SkorpFiles.Memorizer.Api.DataAccess.Models.Image", b =>
+                {
+                    b.Property<Guid>("ImageId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ImageBlobName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("ImageContentType")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<int>("ImageHeight")
+                        .HasColumnType("int");
+
+                    b.Property<long>("ImageSizeBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("ImageWidth")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("ObjectCreationTimeUtc")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("ObjectCreationTime");
+
+                    b.Property<bool>("ObjectIsRemoved")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime?>("ObjectRemovalTimeUtc")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("ObjectRemovalTime");
+
+                    b.Property<string>("OwnerId")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<Guid?>("QuestionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("ImageId");
+
+                    b.HasIndex("ImageBlobName")
+                        .IsUnique();
+
+                    b.HasIndex("OwnerId");
+
+                    b.HasIndex("QuestionId");
+
+                    b.ToTable("rImage", "memorizer");
+                });
+
             modelBuilder.Entity("SkorpFiles.Memorizer.Api.DataAccess.Models.NormalizedLabel", b =>
                 {
                     b.Property<Guid>("NormalizedLabelId")
@@ -319,11 +374,17 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<bool>("QuestionTextIsMarkdown")
+                        .HasColumnType("bit");
+
                     b.Property<int>("QuestionType")
                         .HasColumnType("int");
 
                     b.Property<string>("QuestionUntypedAnswer")
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<bool>("QuestionUntypedAnswerIsMarkdown")
+                        .HasColumnType("bit");
 
                     b.Property<Guid>("QuestionnaireId")
                         .HasColumnType("uniqueidentifier");
@@ -774,11 +835,17 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<bool>("QuestionTextIsMarkdown")
+                        .HasColumnType("bit");
+
                     b.Property<int>("QuestionType")
                         .HasColumnType("int");
 
                     b.Property<string>("QuestionUntypedAnswer")
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<bool>("QuestionUntypedAnswerIsMarkdown")
+                        .HasColumnType("bit");
 
                     b.Property<bool?>("QuestionUserIsNew")
                         .HasColumnType("bit");
@@ -866,6 +933,23 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Migrations
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("SkorpFiles.Memorizer.Api.DataAccess.Models.Image", b =>
+                {
+                    b.HasOne("SkorpFiles.Memorizer.Api.DataAccess.Models.ApplicationUser", "Owner")
+                        .WithMany()
+                        .HasForeignKey("OwnerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SkorpFiles.Memorizer.Api.DataAccess.Models.Question", "Question")
+                        .WithMany("Images")
+                        .HasForeignKey("QuestionId");
+
+                    b.Navigation("Owner");
+
+                    b.Navigation("Question");
                 });
 
             modelBuilder.Entity("SkorpFiles.Memorizer.Api.DataAccess.Models.Question", b =>
@@ -1057,6 +1141,8 @@ namespace SkorpFiles.Memorizer.Api.DataAccess.Migrations
 
             modelBuilder.Entity("SkorpFiles.Memorizer.Api.DataAccess.Models.Question", b =>
                 {
+                    b.Navigation("Images");
+
                     b.Navigation("LabelsForQuestion");
 
                     b.Navigation("TrainingResults");

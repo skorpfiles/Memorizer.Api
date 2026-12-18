@@ -12,7 +12,9 @@ namespace SkorpFiles.Memorizer.Api.Models
     {
         public QuestionType Type { get; set; }
         public string? Text { get; set; }
+        public bool TextIsMarkdown { get; set; }
         public string? UntypedAnswer { get; set; }
+        public bool UntypedAnswerIsMarkdown { get; set; }
         public bool IsEnabled { get; set; }
         public string? Reference { get; set; }
         public bool IsFixed { get; set; }
